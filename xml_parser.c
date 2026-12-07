@@ -2,8 +2,7 @@
 #include <ctype.h>
 #include "xml_parser.h"
 
-//void (*handle_error)(void)
-void xml_parser_init(XmlParser *xml_parser, tag_handler handle_tag_cb, data_handler handle_data_cb, error_handler handle_error_cb, void *handler_userdata) {
+void xml_parser_init(XmlParser *xml_parser, tag_handler handle_tag_cb, data_handler handle_data_cb, xml_error_handler handle_error_cb, void *handler_userdata) {
   xml_parser->state = XML_STATE_Initialized;
   xml_parser->current_token_len = 0;
   xml_parser->is_terminating_tag = 0;
@@ -19,18 +18,30 @@ static void add_to_token(XmlParser *xml_parser, char c) {
     }
 }
 
-static void xml_parser_to_ParseTag(XmlParser *xml_parser, int is_terminating_tag) {
-  xml_parser->state = XML_STATE_ParseTag;
-  xml_parser->is_terminating_tag = is_terminating_tag;
+static void reset_token(XmlParser *xml_parser) {
+  xml_parser->current_token_len = 0;
+  xml_parser->is_terminating_tag = 0;
 }
 
-//add len to handle buffers with \0 in them?
+static void xml_parser_to_ParseTag(XmlParser *xml_parser) {
+  reset_token(xml_parser);
+  xml_parser->state = XML_STATE_ParseTag;
+}
+
+// Malformed input (e.g. bytes dropped on the serial line). Drop the partial
+// token, let the handler reset its own state, and resync on the next '<'.
+static void xml_parser_error(XmlParser *xml_parser) {
+  reset_token(xml_parser);
+  xml_parser->state = XML_STATE_FindStartOfTag;
+
+  if (xml_parser->error_handler_cb != NULL) {
+    xml_parser->error_handler_cb(xml_parser->handler_userdata);
+  }
+}
+
 void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
-  for (const char *end = buffer + len;
-        buffer < end && xml_parser->state != XML_STATE_ParseError && xml_parser->state != XML_STATE_EndOfData;
-        buffer++) {
-    
-    int c = (int)*buffer;//fgetc(stdin);
+  for (const char *end = buffer + len; buffer < end; buffer++) {
+    int c = (int)*buffer;
 
     //End of data
     if (c == -1) {
@@ -68,27 +79,29 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
 
     // Ignore control characters
     if (iscntrl(c) == 1) {
-        // printf("iscntrl = %d\n", iscntrl(c));
-        continue;
+      continue;
     }
 
     switch (xml_parser->state) {
       case XML_STATE_Initialized:
-        if (c == '<') {
-          xml_parser_to_ParseTag(xml_parser, 0);
-          break;
-        }
-
-        xml_parser->state = XML_STATE_FindStartOfTag;
-        break;
-
       case XML_STATE_FindStartOfTag:
+      case XML_STATE_ParseError:
+      case XML_STATE_EndOfData:
         if (c == '<') {
-          xml_parser_to_ParseTag(xml_parser, 0);
+          xml_parser_to_ParseTag(xml_parser);
+        } else {
+          xml_parser->state = XML_STATE_FindStartOfTag;
         }
         break;
 
       case XML_STATE_ParseTag:
+        if (c == '<') {
+          // Previous tag never closed; it's corrupt. Start over with this one.
+          xml_parser_error(xml_parser);
+          xml_parser_to_ParseTag(xml_parser);
+          break;
+        }
+
         if (c == '/') {
           xml_parser->is_terminating_tag = 1;
           break;
@@ -97,16 +110,11 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
         if (c == '>') {
           xml_parser->state = XML_STATE_EndOfTag;
 
-          //TODO: nneed to handle empty tag - should not trigger callbback
+          //TODO: need to handle empty tag - should not trigger callback
 
-          //First handle token
           xml_parser->current_token[xml_parser->current_token_len] = '\0';
           xml_parser->tag_handler_cb(xml_parser->current_token, xml_parser->is_terminating_tag, xml_parser->handler_userdata);
-          xml_parser->current_token_len = 0;
-
-          //reset tag state
-          xml_parser->is_terminating_tag = 0;
-
+          reset_token(xml_parser);
           break;
         }
 
@@ -116,11 +124,11 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
       case XML_STATE_EndOfTag:
         //New tag starting
         if (c == '<') {
-          xml_parser_to_ParseTag(xml_parser, 0);
+          xml_parser_to_ParseTag(xml_parser);
           break;
         }
 
-        //Ignore witespace
+        //Ignore whitespace
         if (c == ' ' || c == '\n') {
           break;
         }
@@ -132,33 +140,20 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
 
       case XML_STATE_ParseData:
         if (c == '<') {
-          xml_parser_to_ParseTag(xml_parser, 0);
-          
-          //Handle Data
           xml_parser->current_token[xml_parser->current_token_len] = '\0';
           xml_parser->data_handler_cb(xml_parser->current_token, xml_parser->handler_userdata);
-          xml_parser->current_token_len = 0;
+          xml_parser_to_ParseTag(xml_parser);
           break;
         }
 
         if (c == '>') {
-          //TODO: This is a soft parse error, so in theory, we should be able to
-          //recover by resetting the parser state and look for 
-          xml_parser->state = XML_STATE_ParseError;
+          // '>' inside data: the opening '<' of a tag was lost.
+          xml_parser_error(xml_parser);
           break;
         }
-        
+
         add_to_token(xml_parser, c);
         break;
-
-      case XML_STATE_ParseError:
-        // Nothing to do
-        break;
-
-      case XML_STATE_EndOfData:
-        // Nothing to do
-        break;
     }
-
   }
 }

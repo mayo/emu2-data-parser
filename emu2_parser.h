@@ -105,6 +105,10 @@ int emu2_is_root_tag(Emu2Tag tag);
 
 void emu2_parser_init(Emu2Parser *emu2_parser, metric_handler handle_metric_cb, error_handler handle_error_cb, void *handler_userdata);
 
+// Drop any partially collected metric, e.g. after the XML layer reports
+// malformed input.
+void emu2_parser_reset(Emu2Parser *emu2_parser);
+
 void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminating);
 
 void emu2_parser_process_data(Emu2Parser *emu2_parser, char *data);

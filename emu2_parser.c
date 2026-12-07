@@ -69,6 +69,10 @@ void emu2_parser_init(Emu2Parser *emu2_parser, metric_handler handle_metric_cb, 
   emu2_parser->handler_userdata = handler_userdata;
 }
 
+void emu2_parser_reset(Emu2Parser *emu2_parser) {
+  parser_to_Idle(emu2_parser);
+}
+
 void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminating) {
   int tag_id = murmur3_32(tag, strlen(tag), 42);
   int is_root = is_root_tag(tag_id);

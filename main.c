@@ -20,6 +20,12 @@ static void handle_data(char *data, void *userdata) {
   emu2_parser_process_data(emu2_parser, data);
 }
 
+static void handle_xml_error(void *userdata) {
+  Emu2Parser *emu2_parser = (Emu2Parser *)userdata;
+
+  emu2_parser_reset(emu2_parser);
+}
+
 static void handle_metric(Emu2Metric metric, void *userdata) {
     printf("Metric:\n  meter_mac_id = %#16llx\n  device_mac_id = %#16llx\n  type = %d\n", metric.meter_mac_id,  metric.device_mac_id, metric.tag);
      switch (metric.tag) {
@@ -71,7 +77,7 @@ int main(void) {
   static Emu2Parser emu2_parser;
   
   emu2_parser_init(&emu2_parser, handle_metric, NULL, NULL);
-  xml_parser_init(&xml_parser, handle_tag, handle_data, NULL, &emu2_parser);
+  xml_parser_init(&xml_parser, handle_tag, handle_data, handle_xml_error, &emu2_parser);
 
   char buffer[10];
   size_t num_read;
