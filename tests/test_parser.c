@@ -11,8 +11,9 @@
 // Number of metrics parsed from sample_data/sample.txt. If a change to the
 // parser moves this, check whether it's a fix or a regression and update it.
 // (Before the resync fix this was 18: the first corrupt byte halted parsing.
-// Rejecting unparseable values took it from 2807 to 2797.)
-#define SAMPLE_EXPECTED_METRICS 2797
+// Rejecting unparseable values took it from 2807 to 2797; restarting when a
+// root of the same type reopens recovered one more.)
+#define SAMPLE_EXPECTED_METRICS 2798
 
 #define MAX_METRICS 8
 
@@ -213,6 +214,44 @@ static void test_channel_is_decimal(void) {
   expect_dropped("<ConnectionStatus><Channel>0x0d</Channel></ConnectionStatus>");
 }
 
+// When a root is never terminated, nothing from it may leak into the next one.
+static void test_unterminated_root_does_not_leak(void) {
+  static Harness h;
+
+  // Different root type. Besides the MAC ID, PriceCluster's price and
+  // start_time share union offsets with InstantaneousDemand's multiplier and
+  // divisor, so stale values would show up there.
+  harness_init(&h);
+  feed(&h,
+    "<PriceCluster>"
+    "<MeterMacId>0x1111</MeterMacId>"
+    "<Price>0x2222</Price>"
+    "<StartTime>0x3333</StartTime>"
+    "<InstantaneousDemand>"
+    "<Demand>0x10</Demand>"
+    "</InstantaneousDemand>");
+
+  CHECK(has_one_demand(&h));
+  CHECK(h.metrics[0].meter_mac_id == 0);
+  CHECK(h.metrics[0].instantaneous_demand.multiplier == 0);
+  CHECK(h.metrics[0].instantaneous_demand.divisor == 0);
+  CHECK(h.metrics[0].instantaneous_demand.timestamp == 0);
+
+  // Same root type opening again: must start a fresh metric, not merge.
+  harness_init(&h);
+  feed(&h,
+    "<InstantaneousDemand>"
+    "<MeterMacId>0x1111</MeterMacId>"
+    "<Multiplier>0x5</Multiplier>"
+    "<InstantaneousDemand>"
+    "<Demand>0x10</Demand>"
+    "</InstantaneousDemand>");
+
+  CHECK(has_one_demand(&h));
+  CHECK(h.metrics[0].meter_mac_id == 0);
+  CHECK(h.metrics[0].instantaneous_demand.multiplier == 0);
+}
+
 static void test_sample_file(const char *path) {
   static Harness h;
   char buffer[64];
@@ -251,6 +290,7 @@ int main(int argc, char **argv) {
   test_invalid_values_drop_metric();
   test_max_values_accepted();
   test_channel_is_decimal();
+  test_unterminated_root_does_not_leak();
   test_sample_file(argv[1]);
 
   if (failures) {

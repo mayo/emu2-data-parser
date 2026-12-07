@@ -61,6 +61,9 @@ static void parser_to_CollectingRootData(Emu2Parser *emu2_parser, int tag_id) {
   // printf("Root: %d\n", tag_id);
   emu2_parser->state = EMU2_STATE_CollectingRootData;
   emu2_parser->current_tag = EMU2_TAG_None;
+  // Start from a clean metric, so nothing from an unterminated previous root
+  // (MAC IDs, union fields) leaks into this one.
+  emu2_parser->metric = EmptyEmu2Metric;
   emu2_parser->metric.tag = tag_id;
   emu2_parser->metric_invalid = 0;
 }
@@ -149,7 +152,10 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminat
     return;
   }
 
-  if (is_root && tag_id != emu2_parser->metric.tag && emu2_parser->state == EMU2_STATE_CollectingRootData) {
+  // Any other root tag while collecting means the current root was never
+  // terminated. That includes a root of the same type opening again, which
+  // would otherwise merge two messages into one metric.
+  if (is_root && emu2_parser->state == EMU2_STATE_CollectingRootData) {
     printf("Unterminated root, starting anew\n");
 
     if (is_terminating) {
