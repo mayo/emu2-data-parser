@@ -306,7 +306,7 @@ void emu2_parser_process_data(Emu2Parser *emu2_parser, char *data) {
       fill_uint16_field(emu2_parser->current_tag, EMU2_TAG_Duration, &(emu2_parser->metric.price_cluster.duration), data);
       fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Price, &(emu2_parser->metric.price_cluster.price), data);
       fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_StartTime, &(emu2_parser->metric.price_cluster.start_time), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.current_summation_delivered.timestamp), data);
+      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.price_cluster.timestamp), data);
       fill_char_field(emu2_parser->current_tag, EMU2_TAG_RateLabel, (emu2_parser->metric.price_cluster.rate_label), sizeof(emu2_parser->metric.price_cluster.rate_label), data);
 
       break;
