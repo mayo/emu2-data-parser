@@ -6,7 +6,7 @@
 
 // Example use of the emu2_parser that reads stdin, and pretty prints the parsed data.
 
-static void handle_tag(char *tag, int is_terminating, void *userdata) {
+static void handle_tag(const char *tag, int is_terminating, void *userdata) {
   Emu2Parser *emu2_parser = (Emu2Parser *)userdata;
   // uint32_t hash = murmur3_32(tag, strlen(tag), 42);
   // printf("Tag: %s, hash: %08x, end: %d\n", tag, hash, is_terminating);
@@ -14,7 +14,7 @@ static void handle_tag(char *tag, int is_terminating, void *userdata) {
   emu2_parser_process_tag(emu2_parser, tag, is_terminating);
 }
 
-static void handle_data(char *data, void *userdata) {
+static void handle_data(const char *data, void *userdata) {
   Emu2Parser *emu2_parser = (Emu2Parser *)userdata;
 
   // printf("Data: %s\n", data);

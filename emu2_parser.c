@@ -82,7 +82,7 @@ void emu2_parser_reset(Emu2Parser *emu2_parser) {
   parser_to_Idle(emu2_parser);
 }
 
-void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminating) {
+void emu2_parser_process_tag(Emu2Parser *emu2_parser, const char *tag, int is_terminating) {
   Emu2Tag tag_id = murmur3_32(tag, strlen(tag), 42);
 
   // Tag IDs are hashes, so an unknown (e.g. corrupted) tag name can hash to
@@ -211,7 +211,7 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminat
 
 }
 
-static int fill_uint8_field(Emu2Tag current_tag, Emu2Tag field_tag, uint8_t *field, char *data) {
+static int fill_uint8_field(Emu2Tag current_tag, Emu2Tag field_tag, uint8_t *field, const char *data) {
 
   if (current_tag != field_tag) {
     return 1;
@@ -228,7 +228,7 @@ static int fill_uint8_field(Emu2Tag current_tag, Emu2Tag field_tag, uint8_t *fie
 
 // Most EMU-2 numbers are hex with a 0x prefix, but a few (Channel) are
 // plain decimal.
-static int fill_uint8_decimal_field(Emu2Tag current_tag, Emu2Tag field_tag, uint8_t *field, char *data) {
+static int fill_uint8_decimal_field(Emu2Tag current_tag, Emu2Tag field_tag, uint8_t *field, const char *data) {
 
   if (current_tag != field_tag) {
     return 1;
@@ -243,7 +243,7 @@ static int fill_uint8_decimal_field(Emu2Tag current_tag, Emu2Tag field_tag, uint
   return 1;
 }
 
-static int fill_uint16_field(Emu2Tag current_tag, Emu2Tag field_tag, uint16_t *field, char *data) {
+static int fill_uint16_field(Emu2Tag current_tag, Emu2Tag field_tag, uint16_t *field, const char *data) {
 
   if (current_tag != field_tag) {
     return 1;
@@ -258,7 +258,7 @@ static int fill_uint16_field(Emu2Tag current_tag, Emu2Tag field_tag, uint16_t *f
   return 1;
 }
 
-static int fill_uint32_field(Emu2Tag current_tag, Emu2Tag field_tag, uint32_t *field, char *data) {
+static int fill_uint32_field(Emu2Tag current_tag, Emu2Tag field_tag, uint32_t *field, const char *data) {
 
   if (current_tag != field_tag) {
     return 1;
@@ -273,7 +273,7 @@ static int fill_uint32_field(Emu2Tag current_tag, Emu2Tag field_tag, uint32_t *f
   return 1;
 }
 
-static int fill_uint64_field(Emu2Tag current_tag, Emu2Tag field_tag, uint64_t *field, char *data) {
+static int fill_uint64_field(Emu2Tag current_tag, Emu2Tag field_tag, uint64_t *field, const char *data) {
 
   if (current_tag != field_tag) {
     return 1;
@@ -290,7 +290,7 @@ static int fill_uint64_field(Emu2Tag current_tag, Emu2Tag field_tag, uint64_t *f
 
 // Booleans are sent as exactly "Y" or "N". Anything else is malformed, and
 // fails like an unparseable number does, leaving the field untouched.
-static int fill_bool_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2Bool *field, char *data) {
+static int fill_bool_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2Bool *field, const char *data) {
 
   if (current_tag != field_tag) {
     return 1;
@@ -308,7 +308,7 @@ static int fill_bool_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2Bool *fie
   return 1;
 }
 
-static void fill_char_field(Emu2Tag current_tag, Emu2Tag field_tag, char *field, int size, char *data) {
+static void fill_char_field(Emu2Tag current_tag, Emu2Tag field_tag, char *field, int size, const char *data) {
 
   if (current_tag != field_tag) {
     return;
@@ -323,7 +323,7 @@ static void fill_char_field(Emu2Tag current_tag, Emu2Tag field_tag, char *field,
   field[size - 1] = '\0';
 }
 
-static void fill_connection_status_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2ConnectionStatus_status *field, char *data) {
+static void fill_connection_status_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2ConnectionStatus_status *field, const char *data) {
 
   if (current_tag != field_tag) {
     return;
@@ -344,7 +344,7 @@ static void fill_connection_status_field(Emu2Tag current_tag, Emu2Tag field_tag,
   }
 }
 
-void emu2_parser_process_data(Emu2Parser *emu2_parser, char *data) {
+void emu2_parser_process_data(Emu2Parser *emu2_parser, const char *data) {
   int ok = 1;
 
   ok &= fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_MeterMacId, &(emu2_parser->metric.meter_mac_id), data);

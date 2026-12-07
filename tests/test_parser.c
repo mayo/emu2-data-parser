@@ -35,11 +35,11 @@ typedef struct {
   int emu2_errors;
 } Harness;
 
-static void on_tag(char *tag, int is_terminating, void *userdata) {
+static void on_tag(const char *tag, int is_terminating, void *userdata) {
   emu2_parser_process_tag(&((Harness *)userdata)->emu2, tag, is_terminating);
 }
 
-static void on_data(char *data, void *userdata) {
+static void on_data(const char *data, void *userdata) {
   emu2_parser_process_data(&((Harness *)userdata)->emu2, data);
 }
 
@@ -61,11 +61,11 @@ static void on_metric(Emu2Metric metric, void *userdata) {
 }
 
 // Forward XML events to a bare Emu2Parser (no Harness) for test_null_callbacks.
-static void on_tag_null(char *tag, int is_terminating, void *userdata) {
+static void on_tag_null(const char *tag, int is_terminating, void *userdata) {
   emu2_parser_process_tag((Emu2Parser *)userdata, tag, is_terminating);
 }
 
-static void on_data_null(char *data, void *userdata) {
+static void on_data_null(const char *data, void *userdata) {
   emu2_parser_process_data((Emu2Parser *)userdata, data);
 }
 

@@ -14,9 +14,9 @@ typedef enum {
 } XmlParserState;
 
 // Callbacks may be NULL.
-typedef void (*XmlTagHandler)(char *tag, int is_terminating, void *userdata);
+typedef void (*XmlTagHandler)(const char *tag, int is_terminating, void *userdata);
 
-typedef void (*XmlDataHandler)(char *data, void *userdata);
+typedef void (*XmlDataHandler)(const char *data, void *userdata);
 
 // Called when the parser hits malformed input. The parser has already dropped
 // the partial token and will resync on the next '<'; the handler should reset

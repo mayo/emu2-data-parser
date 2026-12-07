@@ -114,8 +114,8 @@ void emu2_parser_init(Emu2Parser *emu2_parser, Emu2MetricHandler handle_metric_c
 // malformed input.
 void emu2_parser_reset(Emu2Parser *emu2_parser);
 
-void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminating);
+void emu2_parser_process_tag(Emu2Parser *emu2_parser, const char *tag, int is_terminating);
 
-void emu2_parser_process_data(Emu2Parser *emu2_parser, char *data);
+void emu2_parser_process_data(Emu2Parser *emu2_parser, const char *data);
 
 #endif
