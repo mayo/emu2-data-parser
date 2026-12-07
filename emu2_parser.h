@@ -94,6 +94,9 @@ typedef struct {
   Emu2Tag current_tag;
   Emu2ParserState state;
   Emu2Metric metric;
+  // Set when a field of the metric being collected fails to parse; the metric
+  // is then dropped instead of reported.
+  int metric_invalid;
 
   metric_handler metric_handler_cb;
   error_handler error_handler_cb;

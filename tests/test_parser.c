@@ -10,8 +10,9 @@
 
 // Number of metrics parsed from sample_data/sample.txt. If a change to the
 // parser moves this, check whether it's a fix or a regression and update it.
-// (Before the resync fix this was 18: the first corrupt byte halted parsing.)
-#define SAMPLE_EXPECTED_METRICS 2807
+// (Before the resync fix this was 18: the first corrupt byte halted parsing.
+// Rejecting unparseable values took it from 2807 to 2797.)
+#define SAMPLE_EXPECTED_METRICS 2797
 
 #define MAX_METRICS 8
 
@@ -43,6 +44,13 @@ static void on_xml_error(void *userdata) {
   emu2_parser_reset(&((Harness *)userdata)->emu2);
 }
 
+// The EMU-2 error handler takes no userdata, so count in a global.
+static int emu2_errors = 0;
+
+static void on_emu2_error(void) {
+  emu2_errors++;
+}
+
 static void on_metric(Emu2Metric metric, void *userdata) {
   Harness *h = (Harness *)userdata;
 
@@ -54,7 +62,7 @@ static void on_metric(Emu2Metric metric, void *userdata) {
 
 static void harness_init(Harness *h) {
   memset(h, 0, sizeof(*h));
-  emu2_parser_init(&h->emu2, on_metric, NULL, h);
+  emu2_parser_init(&h->emu2, on_metric, on_emu2_error, h);
   xml_parser_init(&h->xml, on_tag, on_data, on_xml_error, h);
 }
 
@@ -144,6 +152,53 @@ static void test_price_cluster_timestamp(void) {
   CHECK(h.metrics[0].price_cluster.timestamp == 0x22222222);
 }
 
+// A field that doesn't parse drops the whole metric (and reports an error)
+// instead of reporting it with that field set to 0 or truncated.
+static void expect_dropped(const char *input) {
+  static Harness h;
+  harness_init(&h);
+  emu2_errors = 0;
+
+  feed(&h, input);
+  CHECK(h.count == 0);
+  CHECK(emu2_errors == 1);
+
+  // The next good metric still comes through.
+  feed(&h, DEMAND);
+  CHECK(has_one_demand(&h));
+}
+
+static void test_invalid_values_drop_metric(void) {
+  // Not a number
+  expect_dropped("<InstantaneousDemand><Demand>0xZZ</Demand></InstantaneousDemand>");
+  // Trailing junk
+  expect_dropped("<InstantaneousDemand><Demand>0x10junk</Demand></InstantaneousDemand>");
+  // Sign, which strtoull() would accept
+  expect_dropped("<InstantaneousDemand><Demand>-1</Demand></InstantaneousDemand>");
+  // Too big for the uint8_t field
+  expect_dropped("<InstantaneousDemand><DigitsRight>0x100</DigitsRight></InstantaneousDemand>");
+  // Too big for the uint32_t field
+  expect_dropped("<InstantaneousDemand><Demand>0x100000000</Demand></InstantaneousDemand>");
+  // Too big for 64 bits
+  expect_dropped("<CurrentSummationDelivered><SummationDelivered>0x10000000000000000</SummationDelivered></CurrentSummationDelivered>");
+}
+
+static void test_max_values_accepted(void) {
+  static Harness h;
+  harness_init(&h);
+  feed(&h,
+    "<CurrentSummationDelivered>"
+    "<DigitsRight>0xff</DigitsRight>"
+    "<Divisor>0xffffffff</Divisor>"
+    "<SummationDelivered>0xffffffffffffffff</SummationDelivered>"
+    "</CurrentSummationDelivered>");
+
+  CHECK(h.count == 1);
+  CHECK(h.metrics[0].current_summation_delivered.digits_right == 0xff);
+  CHECK(h.metrics[0].current_summation_delivered.divisor == 0xffffffff);
+  CHECK(h.metrics[0].current_summation_delivered.summation_delivered == 0xffffffffffffffffULL);
+}
+
 static void test_sample_file(const char *path) {
   static Harness h;
   char buffer[64];
@@ -179,6 +234,8 @@ int main(int argc, char **argv) {
   test_crlf_inside_tag();
   test_rate_label_truncated();
   test_price_cluster_timestamp();
+  test_invalid_values_drop_metric();
+  test_max_values_accepted();
   test_sample_file(argv[1]);
 
   if (failures) {

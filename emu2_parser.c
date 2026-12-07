@@ -2,38 +2,39 @@
 #include <stdio.h>
 #include <errno.h>
 #include <string.h>
+#include <ctype.h>
 #include "emu2_parser.h"
 #include "murmur3.h"
 
 static const Emu2Metric EmptyEmu2Metric;
 
-static unsigned long long parse_ull(const char *data, int *ok) {
+// Parses a hex value (with or without a 0x prefix) that must fit in max.
+// Returns 1 on success. On failure returns 0 and leaves *value untouched.
+static int parse_uint(const char *data, unsigned long long max, unsigned long long *value) {
     char *end = NULL;
-    errno=0;
 
-    if (ok != NULL) {
-        *ok = 0;
-    }
-
-    unsigned long long value = strtoull(data, &end, 16);
-
-    if (errno == EINVAL || errno == ERANGE) {
-        //TODO: how to pass errors around?
-        printf("Conversion error occurred: %s\n", strerror(errno));
+    // strtoull() would also accept leading whitespace, a sign, and an empty
+    // string (as 0); none of those are valid EMU-2 values.
+    if (!isxdigit((unsigned char)data[0])) {
+        printf("Invalid number: '%s'\n", data);
         return 0;
     }
 
-    if(*end != '\0') {
-        //TODO: how to pass errors around?
+    errno = 0;
+    unsigned long long parsed = strtoull(data, &end, 16);
+
+    if (errno == ERANGE || parsed > max) {
+        printf("Number out of range: '%s'\n", data);
+        return 0;
+    }
+
+    if (*end != '\0') {
         printf("Left over data after conversion: '%s'\n", end);
         return 0;
     }
 
-    if (ok != NULL) {
-        *ok = 1;
-    }
-
-    return value;
+    *value = parsed;
+    return 1;
 }
 
 static int is_root_tag(Emu2Tag tag) {
@@ -51,6 +52,7 @@ static void parser_to_Idle(Emu2Parser *emu2_parser) {
   emu2_parser->state = EMU2_STATE_Idle;
   emu2_parser->current_tag = EMU2_TAG_None;
   emu2_parser->metric = EmptyEmu2Metric;
+  emu2_parser->metric_invalid = 0;
 }
 
 static void parser_to_CollectingRootData(Emu2Parser *emu2_parser, int tag_id) {
@@ -58,12 +60,14 @@ static void parser_to_CollectingRootData(Emu2Parser *emu2_parser, int tag_id) {
   emu2_parser->state = EMU2_STATE_CollectingRootData;
   emu2_parser->current_tag = EMU2_TAG_None;
   emu2_parser->metric.tag = tag_id;
+  emu2_parser->metric_invalid = 0;
 }
 
 void emu2_parser_init(Emu2Parser *emu2_parser, metric_handler handle_metric_cb, error_handler handle_error_cb, void *handler_userdata) {
   emu2_parser->state = EMU2_STATE_Idle;
   emu2_parser->current_tag = EMU2_TAG_None;
   emu2_parser->metric = EmptyEmu2Metric;
+  emu2_parser->metric_invalid = 0;
   emu2_parser->metric_handler_cb = handle_metric_cb;
   emu2_parser->error_handler_cb = handle_error_cb;
   emu2_parser->handler_userdata = handler_userdata;
@@ -131,7 +135,14 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminat
 
   if (is_terminating == 1 && tag_id == emu2_parser->metric.tag && emu2_parser->state == EMU2_STATE_CollectingRootData) {
     // printf("Finished root: %d\n", emu2_parser->metric.tag);
-    emu2_parser->metric_handler_cb(emu2_parser->metric, emu2_parser->handler_userdata);
+    if (emu2_parser->metric_invalid) {
+      // At least one field couldn't be parsed; don't report a half-wrong metric.
+      if (emu2_parser->error_handler_cb != NULL) {
+        emu2_parser->error_handler_cb();
+      }
+    } else {
+      emu2_parser->metric_handler_cb(emu2_parser->metric, emu2_parser->handler_userdata);
+    }
     parser_to_Idle(emu2_parser);
     return;
   }
@@ -179,44 +190,64 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminat
 
 }
 
-static void fill_uint8_field(Emu2Tag current_tag, Emu2Tag field_tag, uint8_t *field, char *data) {
+static int fill_uint8_field(Emu2Tag current_tag, Emu2Tag field_tag, uint8_t *field, char *data) {
 
   if (current_tag != field_tag) {
-    return;
+    return 1;
   }
 
-  int ok = 0;
-  *field = (uint8_t)parse_ull(data, &ok);
+  unsigned long long value;
+  if (!parse_uint(data, UINT8_MAX, &value)) {
+    return 0;
+  }
+
+  *field = (uint8_t)value;
+  return 1;
 }
 
-static void fill_uint16_field(Emu2Tag current_tag, Emu2Tag field_tag, uint16_t *field, char *data) {
+static int fill_uint16_field(Emu2Tag current_tag, Emu2Tag field_tag, uint16_t *field, char *data) {
 
   if (current_tag != field_tag) {
-    return;
+    return 1;
   }
 
-  int ok = 0;
-  *field = (uint16_t)parse_ull(data, &ok);
+  unsigned long long value;
+  if (!parse_uint(data, UINT16_MAX, &value)) {
+    return 0;
+  }
+
+  *field = (uint16_t)value;
+  return 1;
 }
 
-static void fill_uint32_field(Emu2Tag current_tag, Emu2Tag field_tag, uint32_t *field, char *data) {
+static int fill_uint32_field(Emu2Tag current_tag, Emu2Tag field_tag, uint32_t *field, char *data) {
 
   if (current_tag != field_tag) {
-    return;
+    return 1;
   }
 
-  int ok = 0;
-  *field = (uint32_t)parse_ull(data, &ok);
+  unsigned long long value;
+  if (!parse_uint(data, UINT32_MAX, &value)) {
+    return 0;
+  }
+
+  *field = (uint32_t)value;
+  return 1;
 }
 
-static void fill_uint64_field(Emu2Tag current_tag, Emu2Tag field_tag, uint64_t *field, char *data) {
+static int fill_uint64_field(Emu2Tag current_tag, Emu2Tag field_tag, uint64_t *field, char *data) {
 
   if (current_tag != field_tag) {
-    return;
+    return 1;
   }
 
-  int ok = 0;
-  *field = (uint64_t)parse_ull(data, &ok);
+  unsigned long long value;
+  if (!parse_uint(data, UINT64_MAX, &value)) {
+    return 0;
+  }
+
+  *field = (uint64_t)value;
+  return 1;
 }
 
 static void fill_bool_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2Bool *field, char *data) {
@@ -271,54 +302,59 @@ static void fill_connection_status_field(Emu2Tag current_tag, Emu2Tag field_tag,
 }
 
 void emu2_parser_process_data(Emu2Parser *emu2_parser, char *data) {
+  int ok = 1;
 
-  fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_MeterMacId, &(emu2_parser->metric.meter_mac_id), data);
-  fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_DeviceMacId, &(emu2_parser->metric.device_mac_id), data);
+  ok &= fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_MeterMacId, &(emu2_parser->metric.meter_mac_id), data);
+  ok &= fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_DeviceMacId, &(emu2_parser->metric.device_mac_id), data);
 
   switch(emu2_parser->metric.tag) {
     case EMU2_TAG_InstantaneousDemand:
-      fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_DigitsLeft, &(emu2_parser->metric.instantaneous_demand.digits_left), data);
-      fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_DigitsRight, &(emu2_parser->metric.instantaneous_demand.digits_right), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Demand, &(emu2_parser->metric.instantaneous_demand.demand), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Multiplier, &(emu2_parser->metric.instantaneous_demand.multiplier), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Divisor, &(emu2_parser->metric.instantaneous_demand.divisor), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.instantaneous_demand.timestamp), data);
+      ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_DigitsLeft, &(emu2_parser->metric.instantaneous_demand.digits_left), data);
+      ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_DigitsRight, &(emu2_parser->metric.instantaneous_demand.digits_right), data);
+      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Demand, &(emu2_parser->metric.instantaneous_demand.demand), data);
+      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Multiplier, &(emu2_parser->metric.instantaneous_demand.multiplier), data);
+      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Divisor, &(emu2_parser->metric.instantaneous_demand.divisor), data);
+      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.instantaneous_demand.timestamp), data);
       fill_bool_field(emu2_parser->current_tag, EMU2_TAG_SuppressLeadingZero, &(emu2_parser->metric.instantaneous_demand.suppress_leading_zero), data);
 
       break;
 
     case EMU2_TAG_CurrentSummationDelivered:
-      fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_DigitsLeft, &(emu2_parser->metric.current_summation_delivered.digits_left), data);
-      fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_DigitsRight, &(emu2_parser->metric.current_summation_delivered.digits_right), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Multiplier, &(emu2_parser->metric.current_summation_delivered.multiplier), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Divisor, &(emu2_parser->metric.current_summation_delivered.divisor), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.current_summation_delivered.timestamp), data);
-      fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_SummationDelivered, &(emu2_parser->metric.current_summation_delivered.summation_delivered), data);
-      fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_SummationReceived, &(emu2_parser->metric.current_summation_delivered.summation_received), data);
+      ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_DigitsLeft, &(emu2_parser->metric.current_summation_delivered.digits_left), data);
+      ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_DigitsRight, &(emu2_parser->metric.current_summation_delivered.digits_right), data);
+      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Multiplier, &(emu2_parser->metric.current_summation_delivered.multiplier), data);
+      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Divisor, &(emu2_parser->metric.current_summation_delivered.divisor), data);
+      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.current_summation_delivered.timestamp), data);
+      ok &= fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_SummationDelivered, &(emu2_parser->metric.current_summation_delivered.summation_delivered), data);
+      ok &= fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_SummationReceived, &(emu2_parser->metric.current_summation_delivered.summation_received), data);
       fill_bool_field(emu2_parser->current_tag, EMU2_TAG_SuppressLeadingZero, &(emu2_parser->metric.current_summation_delivered.suppress_leading_zero), data);
 
       break;
 
     case EMU2_TAG_PriceCluster:
-       fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_TrailingDigits, &(emu2_parser->metric.price_cluster.trailing_digits), data);
-      fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_Tier, &(emu2_parser->metric.price_cluster.tier), data);
-      fill_uint16_field(emu2_parser->current_tag, EMU2_TAG_Currency, &(emu2_parser->metric.price_cluster.currency), data);
-      fill_uint16_field(emu2_parser->current_tag, EMU2_TAG_Duration, &(emu2_parser->metric.price_cluster.duration), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Price, &(emu2_parser->metric.price_cluster.price), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_StartTime, &(emu2_parser->metric.price_cluster.start_time), data);
-      fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.price_cluster.timestamp), data);
+      ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_TrailingDigits, &(emu2_parser->metric.price_cluster.trailing_digits), data);
+      ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_Tier, &(emu2_parser->metric.price_cluster.tier), data);
+      ok &= fill_uint16_field(emu2_parser->current_tag, EMU2_TAG_Currency, &(emu2_parser->metric.price_cluster.currency), data);
+      ok &= fill_uint16_field(emu2_parser->current_tag, EMU2_TAG_Duration, &(emu2_parser->metric.price_cluster.duration), data);
+      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Price, &(emu2_parser->metric.price_cluster.price), data);
+      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_StartTime, &(emu2_parser->metric.price_cluster.start_time), data);
+      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.price_cluster.timestamp), data);
       fill_char_field(emu2_parser->current_tag, EMU2_TAG_RateLabel, (emu2_parser->metric.price_cluster.rate_label), sizeof(emu2_parser->metric.price_cluster.rate_label), data);
 
       break;
 
     case EMU2_TAG_ConnectionStatus:
-      fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_LinkStrength, &(emu2_parser->metric.connection_status.link_strength), data);
-      fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_Channel, &(emu2_parser->metric.connection_status.channel), data);
-      fill_uint16_field(emu2_parser->current_tag, EMU2_TAG_ShortAddr, &(emu2_parser->metric.connection_status.short_addr), data);
-      fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_ExtPanId, &(emu2_parser->metric.connection_status.ext_pan_id), data);
+      ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_LinkStrength, &(emu2_parser->metric.connection_status.link_strength), data);
+      ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_Channel, &(emu2_parser->metric.connection_status.channel), data);
+      ok &= fill_uint16_field(emu2_parser->current_tag, EMU2_TAG_ShortAddr, &(emu2_parser->metric.connection_status.short_addr), data);
+      ok &= fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_ExtPanId, &(emu2_parser->metric.connection_status.ext_pan_id), data);
       fill_connection_status_field(emu2_parser->current_tag, EMU2_TAG_Status, &(emu2_parser->metric.connection_status.status), data);
 
       break;
+  }
+
+  if (!ok) {
+    emu2_parser->metric_invalid = 1;
   }
 
   switch(emu2_parser->current_tag) {
