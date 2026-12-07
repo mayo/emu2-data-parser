@@ -360,6 +360,42 @@ static void test_null_callbacks(const char *path) {
   feed_xml(&xml, "<a>1</a><b>2>3</b><c<d>");
 }
 
+static Emu2ConnectionStatus_status parse_status(const char *value) {
+  static Harness h;
+  static char input[256];
+  harness_init(&h);
+  snprintf(input, sizeof(input), "<ConnectionStatus><Status>%s</Status></ConnectionStatus>", value);
+  feed(&h, input);
+
+  CHECK(h.count == 1);
+  return h.metrics[0].connection_status.status;
+}
+
+// Status values from the RAVEn XML API Manual v1.27, matched exactly.
+static void test_connection_status(void) {
+  CHECK(parse_status("Initializing") == EMU2ConnectionStatus_Initializing);
+  CHECK(parse_status("Network Discovery") == EMU2ConnectionStatus_NetworkDiscovery);
+  CHECK(parse_status("Joining") == EMU2ConnectionStatus_Joining);
+  CHECK(parse_status("Join: Fail") == EMU2ConnectionStatus_JoinFail);
+  CHECK(parse_status("Join: Success") == EMU2ConnectionStatus_JoinSuccess);
+  CHECK(parse_status("Authenticating") == EMU2ConnectionStatus_Authenticating);
+  CHECK(parse_status("Authenticating: Success") == EMU2ConnectionStatus_AuthenticatingSuccess);
+  CHECK(parse_status("Authenticating: Fail") == EMU2ConnectionStatus_AuthenticatingFail);
+  CHECK(parse_status("Connected") == EMU2ConnectionStatus_Connected);
+  CHECK(parse_status("Disconnected") == EMU2ConnectionStatus_Disconnected);
+  CHECK(parse_status("Rejoining") == EMU2ConnectionStatus_Rejoining);
+
+  // No more first-letter matching: these used to become Connected/Rejoining.
+  CHECK(parse_status("Connecting") == EMU2ConnectionStatus_Unknown);
+  CHECK(parse_status("Rejoin") == EMU2ConnectionStatus_Unknown);
+  CHECK(parse_status("connected") == EMU2ConnectionStatus_Unknown);
+
+  // The values that existed before keep their numbers.
+  CHECK(EMU2ConnectionStatus_Rejoining == 0);
+  CHECK(EMU2ConnectionStatus_Connected == 1);
+  CHECK(EMU2ConnectionStatus_Unknown == 2);
+}
+
 static void test_sample_file(const char *path) {
   static Harness h;
   char buffer[64];
@@ -404,6 +440,7 @@ int main(int argc, char **argv) {
   test_unknown_tag_ignored();
   test_hash_collision_ignored();
   test_null_callbacks(argv[1]);
+  test_connection_status();
   test_sample_file(argv[1]);
 
   if (failures) {

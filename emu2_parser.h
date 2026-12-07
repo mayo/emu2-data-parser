@@ -54,11 +54,28 @@ typedef struct {
   char rate_label[128];
 } Emu2PriceCluster;
 
+// Values of ConnectionStatus <Status>, as listed in the RAVEn XML API Manual
+// v1.27 (the EMU-2 speaks the same protocol but has no XML API manual of its
+// own). "Connected" and "Rejoining" are confirmed on an EMU-2; the others come
+// from the manual only. Any other string is EMU2ConnectionStatus_Unknown.
+//
+// The first three keep the values they had when only they existed; new ones
+// are added after them.
 typedef enum {
-    EMU2ConnectionStatus_Rejoining,
-    EMU2ConnectionStatus_Connected,
+    EMU2ConnectionStatus_Rejoining,                // "Rejoining"
+    EMU2ConnectionStatus_Connected,                // "Connected"
 
-    EMU2ConnectionStatus_Unknown
+    EMU2ConnectionStatus_Unknown,
+
+    EMU2ConnectionStatus_Initializing,             // "Initializing"
+    EMU2ConnectionStatus_NetworkDiscovery,         // "Network Discovery"
+    EMU2ConnectionStatus_Joining,                  // "Joining"
+    EMU2ConnectionStatus_JoinFail,                 // "Join: Fail"
+    EMU2ConnectionStatus_JoinSuccess,              // "Join: Success"
+    EMU2ConnectionStatus_Authenticating,           // "Authenticating"
+    EMU2ConnectionStatus_AuthenticatingSuccess,    // "Authenticating: Success"
+    EMU2ConnectionStatus_AuthenticatingFail,       // "Authenticating: Fail"
+    EMU2ConnectionStatus_Disconnected,             // "Disconnected"
 } Emu2ConnectionStatus_status;
 
 typedef struct {

@@ -323,25 +323,41 @@ static void fill_char_field(Emu2Tag current_tag, Emu2Tag field_tag, char *field,
   field[size - 1] = '\0';
 }
 
+static const struct {
+  const char *name;
+  Emu2ConnectionStatus_status status;
+} connection_statuses[] = {
+  {"Initializing", EMU2ConnectionStatus_Initializing},
+  {"Network Discovery", EMU2ConnectionStatus_NetworkDiscovery},
+  {"Joining", EMU2ConnectionStatus_Joining},
+  {"Join: Fail", EMU2ConnectionStatus_JoinFail},
+  {"Join: Success", EMU2ConnectionStatus_JoinSuccess},
+  {"Authenticating", EMU2ConnectionStatus_Authenticating},
+  {"Authenticating: Success", EMU2ConnectionStatus_AuthenticatingSuccess},
+  {"Authenticating: Fail", EMU2ConnectionStatus_AuthenticatingFail},
+  {"Connected", EMU2ConnectionStatus_Connected},
+  {"Disconnected", EMU2ConnectionStatus_Disconnected},
+  {"Rejoining", EMU2ConnectionStatus_Rejoining},
+};
+
+// Status is an open set (the list comes from the RAVEn manual, not an EMU-2
+// one), so an unrecognised value is reported as Unknown rather than treated
+// as a parse error.
 static void fill_connection_status_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2ConnectionStatus_status *field, const char *data) {
 
   if (current_tag != field_tag) {
     return;
   }
 
-  switch(*data) {
-    case 'R':
-        *field = EMU2ConnectionStatus_Rejoining;
-        break;
-
-    case 'C':
-        *field = EMU2ConnectionStatus_Connected;
-        break;
-
-    default:
-        *field = EMU2ConnectionStatus_Unknown;
-        break;
+  for (size_t i = 0; i < sizeof(connection_statuses) / sizeof(connection_statuses[0]); i++) {
+    if (strcmp(data, connection_statuses[i].name) == 0) {
+      *field = connection_statuses[i].status;
+      return;
+    }
   }
+
+  EMU2_LOG("Unknown connection status: '%s'", data);
+  *field = EMU2ConnectionStatus_Unknown;
 }
 
 void emu2_parser_process_data(Emu2Parser *emu2_parser, const char *data) {
