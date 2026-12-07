@@ -1,7 +1,7 @@
 #include <ctype.h>
 #include "xml_parser.h"
 
-void xml_parser_init(XmlParser *xml_parser, tag_handler handle_tag_cb, data_handler handle_data_cb, xml_error_handler handle_error_cb, void *handler_userdata) {
+void xml_parser_init(XmlParser *xml_parser, XmlTagHandler handle_tag_cb, XmlDataHandler handle_data_cb, XmlErrorHandler handle_error_cb, void *handler_userdata) {
   xml_parser->state = XML_STATE_Initialized;
   xml_parser->current_token_len = 0;
   xml_parser->is_terminating_tag = 0;

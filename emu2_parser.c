@@ -68,7 +68,7 @@ static void parser_to_CollectingRootData(Emu2Parser *emu2_parser, Emu2Tag tag_id
   emu2_parser->metric_invalid = 0;
 }
 
-void emu2_parser_init(Emu2Parser *emu2_parser, metric_handler handle_metric_cb, error_handler handle_error_cb, void *handler_userdata) {
+void emu2_parser_init(Emu2Parser *emu2_parser, Emu2MetricHandler handle_metric_cb, Emu2ErrorHandler handle_error_cb, void *handler_userdata) {
   emu2_parser->state = EMU2_STATE_Idle;
   emu2_parser->current_tag = EMU2_TAG_None;
   emu2_parser->metric = EmptyEmu2Metric;

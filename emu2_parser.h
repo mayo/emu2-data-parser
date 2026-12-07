@@ -88,9 +88,9 @@ typedef enum {
   EMU2_STATE_CollectingRootData,
 } Emu2ParserState;
 
-typedef void (*metric_handler)(Emu2Metric metric, void *userdata);
+typedef void (*Emu2MetricHandler)(Emu2Metric metric, void *userdata);
 
-typedef void (*error_handler)(void);
+typedef void (*Emu2ErrorHandler)(void);
 
 typedef struct {
   Emu2Tag current_tag;
@@ -100,13 +100,13 @@ typedef struct {
   // is then dropped instead of reported.
   int metric_invalid;
 
-  metric_handler metric_handler_cb;
-  error_handler error_handler_cb;
+  Emu2MetricHandler metric_handler_cb;
+  Emu2ErrorHandler error_handler_cb;
 
   void *handler_userdata;
 } Emu2Parser;
 
-void emu2_parser_init(Emu2Parser *emu2_parser, metric_handler handle_metric_cb, error_handler handle_error_cb, void *handler_userdata);
+void emu2_parser_init(Emu2Parser *emu2_parser, Emu2MetricHandler handle_metric_cb, Emu2ErrorHandler handle_error_cb, void *handler_userdata);
 
 // Drop any partially collected metric, e.g. after the XML layer reports
 // malformed input.
