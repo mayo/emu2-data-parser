@@ -32,6 +32,7 @@ typedef struct {
   Emu2Parser emu2;
   Emu2Metric metrics[MAX_METRICS];
   long count;
+  int emu2_errors;
 } Harness;
 
 static void on_tag(char *tag, int is_terminating, void *userdata) {
@@ -46,11 +47,8 @@ static void on_xml_error(void *userdata) {
   emu2_parser_reset(&((Harness *)userdata)->emu2);
 }
 
-// The EMU-2 error handler takes no userdata, so count in a global.
-static int emu2_errors = 0;
-
-static void on_emu2_error(void) {
-  emu2_errors++;
+static void on_emu2_error(void *userdata) {
+  ((Harness *)userdata)->emu2_errors++;
 }
 
 static void on_metric(Emu2Metric metric, void *userdata) {
@@ -159,11 +157,10 @@ static void test_price_cluster_timestamp(void) {
 static void expect_dropped(const char *input) {
   static Harness h;
   harness_init(&h);
-  emu2_errors = 0;
 
   feed(&h, input);
   CHECK(h.count == 0);
-  CHECK(emu2_errors == 1);
+  CHECK(h.emu2_errors == 1);
 
   // The next good metric still comes through.
   feed(&h, DEMAND);

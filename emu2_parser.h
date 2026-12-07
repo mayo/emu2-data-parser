@@ -90,7 +90,8 @@ typedef enum {
 
 typedef void (*Emu2MetricHandler)(Emu2Metric metric, void *userdata);
 
-typedef void (*Emu2ErrorHandler)(void);
+// Called when a metric is dropped because a field failed to parse.
+typedef void (*Emu2ErrorHandler)(void *userdata);
 
 typedef struct {
   Emu2Tag current_tag;

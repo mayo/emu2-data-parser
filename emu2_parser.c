@@ -154,7 +154,7 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminat
       // At least one field couldn't be parsed; don't report a half-wrong metric.
       EMU2_LOG("Dropping metric with invalid fields");
       if (emu2_parser->error_handler_cb != NULL) {
-        emu2_parser->error_handler_cb();
+        emu2_parser->error_handler_cb(emu2_parser->handler_userdata);
       }
     } else {
       emu2_parser->metric_handler_cb(emu2_parser->metric, emu2_parser->handler_userdata);
