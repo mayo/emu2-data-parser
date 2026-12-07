@@ -275,19 +275,24 @@ static int fill_uint64_field(Emu2Tag current_tag, Emu2Tag field_tag, uint64_t *f
   return 1;
 }
 
-static void fill_bool_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2Bool *field, char *data) {
+// Booleans are sent as exactly "Y" or "N". Anything else is malformed, and
+// fails like an unparseable number does, leaving the field untouched.
+static int fill_bool_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2Bool *field, char *data) {
 
   if (current_tag != field_tag) {
-    return;
+    return 1;
   }
 
-  if (*data == 'Y') {
+  if (strcmp(data, "Y") == 0) {
     *field = EMU2_BOOL_true;
-  } else if (*data == 'N') {
+  } else if (strcmp(data, "N") == 0) {
     *field = EMU2_BOOL_false;
   } else {
-    *field = -1;
+    printf("Invalid boolean: '%s'\n", data);
+    return 0;
   }
+
+  return 1;
 }
 
 static void fill_char_field(Emu2Tag current_tag, Emu2Tag field_tag, char *field, int size, char *data) {
@@ -340,7 +345,7 @@ void emu2_parser_process_data(Emu2Parser *emu2_parser, char *data) {
       ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Multiplier, &(emu2_parser->metric.instantaneous_demand.multiplier), data);
       ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Divisor, &(emu2_parser->metric.instantaneous_demand.divisor), data);
       ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.instantaneous_demand.timestamp), data);
-      fill_bool_field(emu2_parser->current_tag, EMU2_TAG_SuppressLeadingZero, &(emu2_parser->metric.instantaneous_demand.suppress_leading_zero), data);
+      ok &= fill_bool_field(emu2_parser->current_tag, EMU2_TAG_SuppressLeadingZero, &(emu2_parser->metric.instantaneous_demand.suppress_leading_zero), data);
 
       break;
 
@@ -352,7 +357,7 @@ void emu2_parser_process_data(Emu2Parser *emu2_parser, char *data) {
       ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.current_summation_delivered.timestamp), data);
       ok &= fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_SummationDelivered, &(emu2_parser->metric.current_summation_delivered.summation_delivered), data);
       ok &= fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_SummationReceived, &(emu2_parser->metric.current_summation_delivered.summation_received), data);
-      fill_bool_field(emu2_parser->current_tag, EMU2_TAG_SuppressLeadingZero, &(emu2_parser->metric.current_summation_delivered.suppress_leading_zero), data);
+      ok &= fill_bool_field(emu2_parser->current_tag, EMU2_TAG_SuppressLeadingZero, &(emu2_parser->metric.current_summation_delivered.suppress_leading_zero), data);
 
       break;
 

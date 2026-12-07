@@ -180,8 +180,23 @@ static void test_invalid_values_drop_metric(void) {
   expect_dropped("<InstantaneousDemand><DigitsRight>0x100</DigitsRight></InstantaneousDemand>");
   // Too big for the uint32_t field
   expect_dropped("<InstantaneousDemand><Demand>0x100000000</Demand></InstantaneousDemand>");
+  // Booleans must be exactly Y or N
+  expect_dropped("<InstantaneousDemand><SuppressLeadingZero>X</SuppressLeadingZero></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand><SuppressLeadingZero>Yes</SuppressLeadingZero></InstantaneousDemand>");
   // Too big for 64 bits
   expect_dropped("<CurrentSummationDelivered><SummationDelivered>0x10000000000000000</SummationDelivered></CurrentSummationDelivered>");
+}
+
+static void test_bool_values(void) {
+  static Harness h;
+  harness_init(&h);
+  feed(&h,
+    "<InstantaneousDemand><SuppressLeadingZero>Y</SuppressLeadingZero></InstantaneousDemand>"
+    "<CurrentSummationDelivered><SuppressLeadingZero>N</SuppressLeadingZero></CurrentSummationDelivered>");
+
+  CHECK(h.count == 2);
+  CHECK(h.metrics[0].instantaneous_demand.suppress_leading_zero == EMU2_BOOL_true);
+  CHECK(h.metrics[1].current_summation_delivered.suppress_leading_zero == EMU2_BOOL_false);
 }
 
 static void test_max_values_accepted(void) {
@@ -288,6 +303,7 @@ int main(int argc, char **argv) {
   test_rate_label_truncated();
   test_price_cluster_timestamp();
   test_invalid_values_drop_metric();
+  test_bool_values();
   test_max_values_accepted();
   test_channel_is_decimal();
   test_unterminated_root_does_not_leak();
