@@ -52,3 +52,7 @@ Mkfile.old
 dkms.conf
 
 pyenv/
+parse
+
+# Test binary
+tests/test_parser

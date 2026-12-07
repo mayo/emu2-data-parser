@@ -35,8 +35,19 @@ pyenv: $(PYENV_PYTHON)
 
 .PHONY: pyenv
 
+TEST_BIN = tests/test_parser
+TEST_CFLAGS = -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined
+
+$(TEST_BIN): tests/test_parser.c $(SRCS) *.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(TEST_CFLAGS) -I. -o $@ tests/test_parser.c $(SRCS)
+
+test: $(TEST_BIN)
+	./$(TEST_BIN) sample_data/sample.txt > /dev/null
+
+.PHONY: test
+
 clean:
-	rm -f *.o parse
+	rm -f *.o parse $(TEST_BIN)
 	rm -rf $(PYENV)
 
 .PHONY: clean

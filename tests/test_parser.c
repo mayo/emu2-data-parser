@@ -1,0 +1,191 @@
+// Regression tests for the XML + EMU-2 parsers. Run with `make test`, which
+// builds this file with AddressSanitizer and UndefinedBehaviorSanitizer.
+//
+// Usage: test_parser <path to sample_data/sample.txt>
+
+#include <stdio.h>
+#include <string.h>
+#include "xml_parser.h"
+#include "emu2_parser.h"
+
+// Number of metrics parsed from sample_data/sample.txt. If a change to the
+// parser moves this, check whether it's a fix or a regression and update it.
+// (Before the resync fix this was 18: the first corrupt byte halted parsing.)
+#define SAMPLE_EXPECTED_METRICS 2807
+
+#define MAX_METRICS 8
+
+static int failures = 0;
+
+#define CHECK(cond) do { \
+    if (!(cond)) { \
+      fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+      failures++; \
+    } \
+  } while (0)
+
+typedef struct {
+  XmlParser xml;
+  Emu2Parser emu2;
+  Emu2Metric metrics[MAX_METRICS];
+  long count;
+} Harness;
+
+static void on_tag(char *tag, int is_terminating, void *userdata) {
+  emu2_parser_process_tag(&((Harness *)userdata)->emu2, tag, is_terminating);
+}
+
+static void on_data(char *data, void *userdata) {
+  emu2_parser_process_data(&((Harness *)userdata)->emu2, data);
+}
+
+static void on_xml_error(void *userdata) {
+  emu2_parser_reset(&((Harness *)userdata)->emu2);
+}
+
+static void on_metric(Emu2Metric metric, void *userdata) {
+  Harness *h = (Harness *)userdata;
+
+  if (h->count < MAX_METRICS) {
+    h->metrics[h->count] = metric;
+  }
+  h->count++;
+}
+
+static void harness_init(Harness *h) {
+  memset(h, 0, sizeof(*h));
+  emu2_parser_init(&h->emu2, on_metric, NULL, h);
+  xml_parser_init(&h->xml, on_tag, on_data, on_xml_error, h);
+}
+
+// Feeds input in small chunks, like a serial read loop would.
+static void feed(Harness *h, const char *input) {
+  size_t len = strlen(input);
+
+  for (size_t off = 0; off < len; off += 7) {
+    size_t n = len - off < 7 ? len - off : 7;
+    xml_parser_process(&h->xml, input + off, n);
+  }
+}
+
+static const char *DEMAND = "<InstantaneousDemand><Demand>0x10</Demand></InstantaneousDemand>";
+
+static int has_one_demand(Harness *h) {
+  return h->count == 1 &&
+    h->metrics[0].tag == EMU2_METRIC_InstantaneousDemand &&
+    h->metrics[0].instantaneous_demand.demand == 0x10;
+}
+
+static void test_recovers_after_gt_in_data(void) {
+  static Harness h;
+  harness_init(&h);
+  feed(&h, "<ConnectionStatus><Status>Con>nected</Status></ConnectionStatus>");
+  feed(&h, DEMAND);
+  CHECK(has_one_demand(&h));
+}
+
+static void test_recovers_after_unclosed_tag(void) {
+  static Harness h;
+  harness_init(&h);
+  feed(&h, "<InstantaneousDemand><Dem<Demand>0x99</Demand></InstantaneousDemand>");
+  feed(&h, DEMAND);
+  CHECK(has_one_demand(&h));
+}
+
+static void test_recovers_after_overlong_tag(void) {
+  static Harness h;
+  static char input[6000];
+  harness_init(&h);
+
+  input[0] = '<';
+  memset(input + 1, 'A', 5000);
+  input[5001] = '>';
+  input[5002] = '\0';
+
+  feed(&h, input);
+  feed(&h, DEMAND);
+  CHECK(has_one_demand(&h));
+}
+
+static void test_crlf_inside_tag(void) {
+  static Harness h;
+  harness_init(&h);
+  feed(&h, "<InstantaneousDemand>\r\n  <Demand>0x10</De\r\nmand>\r\n</InstantaneousDemand>\r\n");
+  CHECK(has_one_demand(&h));
+}
+
+static void test_rate_label_truncated(void) {
+  static Harness h;
+  static char input[512];
+  char label[200];
+  harness_init(&h);
+
+  memset(label, 'L', 140);
+  label[140] = '\0';
+  snprintf(input, sizeof(input), "<PriceCluster><RateLabel>%s</RateLabel></PriceCluster>", label);
+  feed(&h, input);
+
+  CHECK(h.count == 1);
+  size_t cap = sizeof(h.metrics[0].price_cluster.rate_label);
+  CHECK(strlen(h.metrics[0].price_cluster.rate_label) == cap - 1);
+}
+
+static void test_price_cluster_timestamp(void) {
+  static Harness h;
+  harness_init(&h);
+  feed(&h,
+    "<PriceCluster>"
+    "<StartTime>0x11111111</StartTime>"
+    "<TimeStamp>0x22222222</TimeStamp>"
+    "</PriceCluster>");
+
+  CHECK(h.count == 1);
+  CHECK(h.metrics[0].price_cluster.start_time == 0x11111111);
+  CHECK(h.metrics[0].price_cluster.timestamp == 0x22222222);
+}
+
+static void test_sample_file(const char *path) {
+  static Harness h;
+  char buffer[64];
+  size_t n;
+  FILE *f = fopen(path, "rb");
+
+  CHECK(f != NULL);
+  if (f == NULL) {
+    return;
+  }
+
+  harness_init(&h);
+  while ((n = fread(buffer, 1, sizeof(buffer), f)) > 0) {
+    xml_parser_process(&h.xml, buffer, n);
+  }
+  fclose(f);
+
+  if (h.count != SAMPLE_EXPECTED_METRICS) {
+    fprintf(stderr, "sample: got %ld metrics, expected %d\n", h.count, SAMPLE_EXPECTED_METRICS);
+  }
+  CHECK(h.count == SAMPLE_EXPECTED_METRICS);
+}
+
+int main(int argc, char **argv) {
+  if (argc != 2) {
+    fprintf(stderr, "usage: %s <sample.txt>\n", argv[0]);
+    return 2;
+  }
+
+  test_recovers_after_gt_in_data();
+  test_recovers_after_unclosed_tag();
+  test_recovers_after_overlong_tag();
+  test_crlf_inside_tag();
+  test_rate_label_truncated();
+  test_price_cluster_timestamp();
+  test_sample_file(argv[1]);
+
+  if (failures) {
+    fprintf(stderr, "%d check(s) failed\n", failures);
+    return 1;
+  }
+
+  fprintf(stderr, "All tests passed\n");
+  return 0;
+}
