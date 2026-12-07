@@ -240,9 +240,13 @@ static void fill_char_field(Emu2Tag current_tag, Emu2Tag field_tag, char *field,
     return;
   }
 
-  int data_len = strlen(data);;
-  strncpy(field, data, (data_len < size ? data_len : size));
-  field[size] = '\0';
+  if (size <= 0) {
+    return;
+  }
+
+  // Truncate to fit, always leaving room for the terminator.
+  strncpy(field, data, size - 1);
+  field[size - 1] = '\0';
 }
 
 static void fill_connection_status_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2ConnectionStatus_status *field, char *data) {
