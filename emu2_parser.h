@@ -4,12 +4,15 @@
 #include <stdint.h>
 #include "emu2_tags.h"
 
-typedef enum {
-  EMU2_METRIC_InstantaneousDemand = EMU2_TAG_InstantaneousDemand,
-  EMU2_METRIC_CurrentSummationDelivered = EMU2_TAG_CurrentSummationDelivered,
-  EMU2_METRIC_PriceCluster = EMU2_TAG_PriceCluster,
-  EMU2_METRIC_ConnectionStatus = EMU2_TAG_ConnectionStatus,
-} Emu2MetricTag;
+// The tag of the root element a metric came from. Like Emu2Tag, these are
+// uint32_t constants rather than an enum (see emu2_tags.h); they still work as
+// switch case labels.
+typedef Emu2Tag Emu2MetricTag;
+
+#define EMU2_METRIC_InstantaneousDemand EMU2_TAG_InstantaneousDemand
+#define EMU2_METRIC_CurrentSummationDelivered EMU2_TAG_CurrentSummationDelivered
+#define EMU2_METRIC_PriceCluster EMU2_TAG_PriceCluster
+#define EMU2_METRIC_ConnectionStatus EMU2_TAG_ConnectionStatus
 
 typedef enum {
     EMU2_BOOL_false,

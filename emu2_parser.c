@@ -57,7 +57,7 @@ static void parser_to_Idle(Emu2Parser *emu2_parser) {
   emu2_parser->metric_invalid = 0;
 }
 
-static void parser_to_CollectingRootData(Emu2Parser *emu2_parser, int tag_id) {
+static void parser_to_CollectingRootData(Emu2Parser *emu2_parser, Emu2Tag tag_id) {
   // printf("Root: %d\n", tag_id);
   emu2_parser->state = EMU2_STATE_CollectingRootData;
   emu2_parser->current_tag = EMU2_TAG_None;
@@ -83,7 +83,7 @@ void emu2_parser_reset(Emu2Parser *emu2_parser) {
 }
 
 void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminating) {
-  int tag_id = murmur3_32(tag, strlen(tag), 42);
+  Emu2Tag tag_id = murmur3_32(tag, strlen(tag), 42);
   int is_root = is_root_tag(tag_id);
 
 /*

@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <inttypes.h>
 #include "xml_parser.h"
 #include "emu2_parser.h"
 
@@ -27,7 +28,7 @@ static void handle_xml_error(void *userdata) {
 }
 
 static void handle_metric(Emu2Metric metric, void *userdata) {
-    printf("Metric:\n  meter_mac_id = %#16llx\n  device_mac_id = %#16llx\n  type = %d\n", metric.meter_mac_id,  metric.device_mac_id, metric.tag);
+    printf("Metric:\n  meter_mac_id = %#16llx\n  device_mac_id = %#16llx\n  type = 0x%08" PRIx32 "\n", metric.meter_mac_id,  metric.device_mac_id, metric.tag);
      switch (metric.tag) {
       case EMU2_METRIC_InstantaneousDemand:
         printf("InstantaneousDemand:\n  demand = %d\n  multiplier = %d\n  divisor = %d\n  digits_left = %d\n  digits_right = %d\n  suppress_leading_zero = %d\n",
