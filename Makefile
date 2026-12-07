@@ -9,12 +9,15 @@ SYSTEM_PYTHON = $(or $(shell which python3), $(shell which python))
 
 all: parse
 
-parse: main.c $(OBJS) 
+# The sample program prints the library's diagnostics to stderr (see
+# emu2_log.h); by default the library is silent.
+parse: CPPFLAGS += -DEMU2_LOG_STDERR
+parse: main.c $(OBJS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $^ 
 
 $(OBJS): %.o: %.c
 
-emu2_parser.o: emu2_parser.c emu2_tags.h
+emu2_parser.o: emu2_parser.c emu2_tags.h emu2_log.h
 
 # Ideally the there would be no submake invocation, but this seems to be the
 # simplest way to trigger the dependency when it's actually needed. Including
@@ -41,8 +44,11 @@ TEST_CFLAGS = -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanit
 $(TEST_BIN): tests/test_parser.c $(SRCS) *.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TEST_CFLAGS) -I. -o $@ tests/test_parser.c $(SRCS)
 
+# Also fails if anything is written to stdout: the library must stay silent
+# unless logging is enabled.
 test: $(TEST_BIN)
-	./$(TEST_BIN) sample_data/sample.txt > /dev/null
+	@out=$$(./$(TEST_BIN) sample_data/sample.txt) || exit 1; \
+	if [ -n "$$out" ]; then echo "FAIL: library wrote to stdout:"; echo "$$out" | head -5; exit 1; fi
 
 .PHONY: test
 

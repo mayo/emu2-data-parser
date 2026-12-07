@@ -1,4 +1,3 @@
-#include <stdio.h>
 #include <ctype.h>
 #include "xml_parser.h"
 

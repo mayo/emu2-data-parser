@@ -1,10 +1,10 @@
 #include <stdlib.h>
-#include <stdio.h>
 #include <errno.h>
 #include <string.h>
 #include <ctype.h>
 #include "emu2_parser.h"
 #include "murmur3.h"
+#include "emu2_log.h"
 
 static const Emu2Metric EmptyEmu2Metric;
 
@@ -18,7 +18,7 @@ static int parse_uint(const char *data, int base, unsigned long long max, unsign
     // string (as 0); none of those are valid EMU-2 values.
     int first_ok = base == 16 ? isxdigit((unsigned char)data[0]) : isdigit((unsigned char)data[0]);
     if (!first_ok) {
-        printf("Invalid number: '%s'\n", data);
+        EMU2_LOG("Invalid number: '%s'", data);
         return 0;
     }
 
@@ -26,12 +26,12 @@ static int parse_uint(const char *data, int base, unsigned long long max, unsign
     unsigned long long parsed = strtoull(data, &end, base);
 
     if (errno == ERANGE || parsed > max) {
-        printf("Number out of range: '%s'\n", data);
+        EMU2_LOG("Number out of range: '%s'", data);
         return 0;
     }
 
     if (*end != '\0') {
-        printf("Left over data after conversion: '%s'\n", end);
+        EMU2_LOG("Left over data after conversion: '%s'", end);
         return 0;
     }
 
@@ -142,6 +142,7 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminat
     // printf("Finished root: %d\n", emu2_parser->metric.tag);
     if (emu2_parser->metric_invalid) {
       // At least one field couldn't be parsed; don't report a half-wrong metric.
+      EMU2_LOG("Dropping metric with invalid fields");
       if (emu2_parser->error_handler_cb != NULL) {
         emu2_parser->error_handler_cb();
       }
@@ -156,7 +157,7 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminat
   // terminated. That includes a root of the same type opening again, which
   // would otherwise merge two messages into one metric.
   if (is_root && emu2_parser->state == EMU2_STATE_CollectingRootData) {
-    printf("Unterminated root, starting anew\n");
+    EMU2_LOG("Unterminated root, starting anew");
 
     if (is_terminating) {
       parser_to_Idle(emu2_parser);
@@ -188,7 +189,7 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminat
       //is mismatched, start over
       if (tag_id != emu2_parser->current_tag) {
         parser_to_Idle(emu2_parser);
-        printf("Mismatched tags!");
+        EMU2_LOG("Mismatched closing tag: '%s'", tag);
         return;
       }
 
@@ -288,7 +289,7 @@ static int fill_bool_field(Emu2Tag current_tag, Emu2Tag field_tag, Emu2Bool *fie
   } else if (strcmp(data, "N") == 0) {
     *field = EMU2_BOOL_false;
   } else {
-    printf("Invalid boolean: '%s'\n", data);
+    EMU2_LOG("Invalid boolean: '%s'", data);
     return 0;
   }
 
@@ -385,14 +386,5 @@ void emu2_parser_process_data(Emu2Parser *emu2_parser, char *data) {
 
   if (!ok) {
     emu2_parser->metric_invalid = 1;
-  }
-
-  switch(emu2_parser->current_tag) {
-    case EMU2_TAG_Status:
-      printf("status: value: %s\n", data);
-      break;
-    
-    default:
-      break;
   }
 }
