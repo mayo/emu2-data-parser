@@ -60,6 +60,19 @@ static void on_metric(Emu2Metric metric, void *userdata) {
   h->count++;
 }
 
+// Forward XML events to a bare Emu2Parser (no Harness) for test_null_callbacks.
+static void on_tag_null(char *tag, int is_terminating, void *userdata) {
+  emu2_parser_process_tag((Emu2Parser *)userdata, tag, is_terminating);
+}
+
+static void on_data_null(char *data, void *userdata) {
+  emu2_parser_process_data((Emu2Parser *)userdata, data);
+}
+
+static void feed_xml(XmlParser *xml, const char *input) {
+  xml_parser_process(xml, input, strlen(input));
+}
+
 static void harness_init(Harness *h) {
   memset(h, 0, sizeof(*h));
   emu2_parser_init(&h->emu2, on_metric, on_emu2_error, h);
@@ -322,6 +335,31 @@ static void test_hash_collision_ignored(void) {
   CHECK(h.metrics[0].instantaneous_demand.digits_right == 3);
 }
 
+// Every callback may be NULL; the parsers must still run through real data.
+static void test_null_callbacks(const char *path) {
+  static XmlParser xml;
+  static Emu2Parser emu2;
+  char buffer[64];
+  size_t n;
+  FILE *f = fopen(path, "rb");
+
+  CHECK(f != NULL);
+  if (f == NULL) {
+    return;
+  }
+
+  emu2_parser_init(&emu2, NULL, NULL, NULL);
+  xml_parser_init(&xml, on_tag_null, on_data_null, NULL, &emu2);
+  while ((n = fread(buffer, 1, sizeof(buffer), f)) > 0) {
+    xml_parser_process(&xml, buffer, n);
+  }
+  fclose(f);
+
+  // And the XML parser on its own, with no callbacks at all.
+  xml_parser_init(&xml, NULL, NULL, NULL, NULL);
+  feed_xml(&xml, "<a>1</a><b>2>3</b><c<d>");
+}
+
 static void test_sample_file(const char *path) {
   static Harness h;
   char buffer[64];
@@ -365,6 +403,7 @@ int main(int argc, char **argv) {
   test_murmur3();
   test_unknown_tag_ignored();
   test_hash_collision_ignored();
+  test_null_callbacks(argv[1]);
   test_sample_file(argv[1]);
 
   if (failures) {

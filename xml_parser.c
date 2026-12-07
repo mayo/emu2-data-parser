@@ -82,7 +82,9 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
           //TODO: need to handle empty tag - should not trigger callback
 
           xml_parser->current_token[xml_parser->current_token_len] = '\0';
-          xml_parser->tag_handler_cb(xml_parser->current_token, xml_parser->is_terminating_tag, xml_parser->handler_userdata);
+          if (xml_parser->tag_handler_cb != NULL) {
+            xml_parser->tag_handler_cb(xml_parser->current_token, xml_parser->is_terminating_tag, xml_parser->handler_userdata);
+          }
           reset_token(xml_parser);
           break;
         }
@@ -114,7 +116,9 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
       case XML_STATE_ParseData:
         if (c == '<') {
           xml_parser->current_token[xml_parser->current_token_len] = '\0';
-          xml_parser->data_handler_cb(xml_parser->current_token, xml_parser->handler_userdata);
+          if (xml_parser->data_handler_cb != NULL) {
+            xml_parser->data_handler_cb(xml_parser->current_token, xml_parser->handler_userdata);
+          }
           xml_parser_to_ParseTag(xml_parser);
           break;
         }

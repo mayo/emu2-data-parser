@@ -13,6 +13,7 @@ typedef enum {
   XML_STATE_ParseData,
 } XmlParserState;
 
+// Callbacks may be NULL.
 typedef void (*XmlTagHandler)(char *tag, int is_terminating, void *userdata);
 
 typedef void (*XmlDataHandler)(char *data, void *userdata);

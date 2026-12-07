@@ -88,6 +88,7 @@ typedef enum {
   EMU2_STATE_CollectingRootData,
 } Emu2ParserState;
 
+// Callbacks may be NULL.
 typedef void (*Emu2MetricHandler)(Emu2Metric metric, void *userdata);
 
 // Called when a metric is dropped because a field failed to parse.
