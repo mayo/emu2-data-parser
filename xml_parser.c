@@ -12,10 +12,14 @@ void xml_parser_init(XmlParser *xml_parser, tag_handler handle_tag_cb, data_hand
   xml_parser->handler_userdata = handler_userdata;
 }
 
-static void add_to_token(XmlParser *xml_parser, char c) {
-    if (xml_parser->current_token_len < sizeof(xml_parser->current_token)) {
-        xml_parser->current_token[xml_parser->current_token_len++] = c;
-    }
+// Returns 0 if the token is full. One byte is always kept free for the '\0'.
+static int add_to_token(XmlParser *xml_parser, char c) {
+  if (xml_parser->current_token_len >= sizeof(xml_parser->current_token) - 1) {
+    return 0;
+  }
+
+  xml_parser->current_token[xml_parser->current_token_len++] = c;
+  return 1;
 }
 
 static void reset_token(XmlParser *xml_parser) {
@@ -86,7 +90,9 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
           break;
         }
 
-        add_to_token(xml_parser, c);
+        if (!add_to_token(xml_parser, c)) {
+          xml_parser_error(xml_parser);
+        }
         break;
 
       case XML_STATE_EndOfTag:
@@ -103,7 +109,9 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
 
         //Most likely data
         xml_parser->state = XML_STATE_ParseData;
-        add_to_token(xml_parser, c);
+        if (!add_to_token(xml_parser, c)) {
+          xml_parser_error(xml_parser);
+        }
         break;
 
       case XML_STATE_ParseData:
@@ -120,7 +128,9 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
           break;
         }
 
-        add_to_token(xml_parser, c);
+        if (!add_to_token(xml_parser, c)) {
+          xml_parser_error(xml_parser);
+        }
         break;
     }
   }
