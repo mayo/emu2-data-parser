@@ -7,6 +7,7 @@
 #include <string.h>
 #include "xml_parser.h"
 #include "emu2_parser.h"
+#include "murmur3.h"
 
 // Number of metrics parsed from sample_data/sample.txt. If a change to the
 // parser moves this, check whether it's a fix or a regression and update it.
@@ -267,6 +268,32 @@ static void test_unterminated_root_does_not_leak(void) {
   CHECK(h.metrics[0].instantaneous_demand.multiplier == 0);
 }
 
+// The C hash must match the values gen.py computed with Python's mmh3, and
+// must not depend on how the key is aligned in memory (Xtensa faults on
+// unaligned 32-bit loads; UBSan reports them on any platform).
+static void test_murmur3(void) {
+  static const struct {
+    const char *name;
+    uint32_t id;
+  } tags[] = {
+    {"Demand", EMU2_TAG_Demand},                          // 6 bytes: 1 block + 2 tail
+    {"Tier", EMU2_TAG_Tier},                              // 4 bytes: no tail
+    {"Price", EMU2_TAG_Price},                            // 5 bytes: 1 tail
+    {"Channel", EMU2_TAG_Channel},                        // 7 bytes: 3 tail
+    {"CurrentSummationDelivered", EMU2_TAG_CurrentSummationDelivered},
+  };
+  char buffer[64 + 4];
+
+  for (size_t i = 0; i < sizeof(tags) / sizeof(tags[0]); i++) {
+    size_t len = strlen(tags[i].name);
+
+    for (size_t offset = 0; offset < 4; offset++) {
+      memcpy(buffer + offset, tags[i].name, len);
+      CHECK(murmur3_32(buffer + offset, len, 42) == tags[i].id);
+    }
+  }
+}
+
 static void test_sample_file(const char *path) {
   static Harness h;
   char buffer[64];
@@ -307,6 +334,7 @@ int main(int argc, char **argv) {
   test_max_values_accepted();
   test_channel_is_decimal();
   test_unterminated_root_does_not_leak();
+  test_murmur3();
   test_sample_file(argv[1]);
 
   if (failures) {

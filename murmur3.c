@@ -13,10 +13,16 @@ uint32_t murmur3_32(const char *key, uint32_t len, uint32_t seed) {
     uint32_t hash = seed;
 
     const int nblocks = len / 4;
-    const uint32_t *blocks = (const uint32_t *) key;
+    const uint8_t *data = (const uint8_t *) key;
     int i;
     for (i = 0; i < nblocks; i++) {
-        uint32_t k = blocks[i];
+        // Assemble each block byte by byte rather than casting key to a
+        // uint32_t pointer: that would need key to be 4-byte aligned (Xtensa
+        // faults otherwise) and would make the result depend on the CPU's byte
+        // order. This always reads little-endian, matching Python's mmh3, which
+        // gen.py uses to compute the tag IDs.
+        const uint8_t *b = data + i * 4;
+        uint32_t k = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
         k *= c1;
         k = (k << r1) | (k >> (32 - r1));
         k *= c2;
@@ -25,15 +31,20 @@ uint32_t murmur3_32(const char *key, uint32_t len, uint32_t seed) {
         hash = ((hash << r2) | (hash >> (32 - r2))) * m + n;
     }
 
-    const uint8_t *tail = (const uint8_t *) (key + nblocks * 4);
+    const uint8_t *tail = data + nblocks * 4;
     uint32_t k1 = 0;
 
-    switch (len & 3) {
-    case 3:
-        k1 ^= tail[2] << 16;
-    case 2:
-        k1 ^= tail[1] << 8;
-    case 1:
+    // The 1-3 leftover bytes. Written as ifs rather than the usual switch with
+    // fall-through, which compilers disagree on how to annotate.
+    const uint32_t tail_len = len & 3;
+
+    if (tail_len >= 3) {
+        k1 ^= (uint32_t)tail[2] << 16;
+    }
+    if (tail_len >= 2) {
+        k1 ^= (uint32_t)tail[1] << 8;
+    }
+    if (tail_len >= 1) {
         k1 ^= tail[0];
 
         k1 *= c1;
