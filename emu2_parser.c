@@ -8,20 +8,22 @@
 
 static const Emu2Metric EmptyEmu2Metric;
 
-// Parses a hex value (with or without a 0x prefix) that must fit in max.
+// Parses a value in the given base (16: with or without a 0x prefix; 10:
+// digits only) that must fit in max.
 // Returns 1 on success. On failure returns 0 and leaves *value untouched.
-static int parse_uint(const char *data, unsigned long long max, unsigned long long *value) {
+static int parse_uint(const char *data, int base, unsigned long long max, unsigned long long *value) {
     char *end = NULL;
 
     // strtoull() would also accept leading whitespace, a sign, and an empty
     // string (as 0); none of those are valid EMU-2 values.
-    if (!isxdigit((unsigned char)data[0])) {
+    int first_ok = base == 16 ? isxdigit((unsigned char)data[0]) : isdigit((unsigned char)data[0]);
+    if (!first_ok) {
         printf("Invalid number: '%s'\n", data);
         return 0;
     }
 
     errno = 0;
-    unsigned long long parsed = strtoull(data, &end, 16);
+    unsigned long long parsed = strtoull(data, &end, base);
 
     if (errno == ERANGE || parsed > max) {
         printf("Number out of range: '%s'\n", data);
@@ -197,7 +199,24 @@ static int fill_uint8_field(Emu2Tag current_tag, Emu2Tag field_tag, uint8_t *fie
   }
 
   unsigned long long value;
-  if (!parse_uint(data, UINT8_MAX, &value)) {
+  if (!parse_uint(data, 16, UINT8_MAX, &value)) {
+    return 0;
+  }
+
+  *field = (uint8_t)value;
+  return 1;
+}
+
+// Most EMU-2 numbers are hex with a 0x prefix, but a few (Channel) are
+// plain decimal.
+static int fill_uint8_decimal_field(Emu2Tag current_tag, Emu2Tag field_tag, uint8_t *field, char *data) {
+
+  if (current_tag != field_tag) {
+    return 1;
+  }
+
+  unsigned long long value;
+  if (!parse_uint(data, 10, UINT8_MAX, &value)) {
     return 0;
   }
 
@@ -212,7 +231,7 @@ static int fill_uint16_field(Emu2Tag current_tag, Emu2Tag field_tag, uint16_t *f
   }
 
   unsigned long long value;
-  if (!parse_uint(data, UINT16_MAX, &value)) {
+  if (!parse_uint(data, 16, UINT16_MAX, &value)) {
     return 0;
   }
 
@@ -227,7 +246,7 @@ static int fill_uint32_field(Emu2Tag current_tag, Emu2Tag field_tag, uint32_t *f
   }
 
   unsigned long long value;
-  if (!parse_uint(data, UINT32_MAX, &value)) {
+  if (!parse_uint(data, 16, UINT32_MAX, &value)) {
     return 0;
   }
 
@@ -242,7 +261,7 @@ static int fill_uint64_field(Emu2Tag current_tag, Emu2Tag field_tag, uint64_t *f
   }
 
   unsigned long long value;
-  if (!parse_uint(data, UINT64_MAX, &value)) {
+  if (!parse_uint(data, 16, UINT64_MAX, &value)) {
     return 0;
   }
 
@@ -345,7 +364,7 @@ void emu2_parser_process_data(Emu2Parser *emu2_parser, char *data) {
 
     case EMU2_TAG_ConnectionStatus:
       ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_LinkStrength, &(emu2_parser->metric.connection_status.link_strength), data);
-      ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_Channel, &(emu2_parser->metric.connection_status.channel), data);
+      ok &= fill_uint8_decimal_field(emu2_parser->current_tag, EMU2_TAG_Channel, &(emu2_parser->metric.connection_status.channel), data);
       ok &= fill_uint16_field(emu2_parser->current_tag, EMU2_TAG_ShortAddr, &(emu2_parser->metric.connection_status.short_addr), data);
       ok &= fill_uint64_field(emu2_parser->current_tag, EMU2_TAG_ExtPanId, &(emu2_parser->metric.connection_status.ext_pan_id), data);
       fill_connection_status_field(emu2_parser->current_tag, EMU2_TAG_Status, &(emu2_parser->metric.connection_status.status), data);

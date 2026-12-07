@@ -199,6 +199,20 @@ static void test_max_values_accepted(void) {
   CHECK(h.metrics[0].current_summation_delivered.summation_delivered == 0xffffffffffffffffULL);
 }
 
+// Channel is sent as plain decimal (Zigbee channels 11-26), not hex.
+static void test_channel_is_decimal(void) {
+  static Harness h;
+  harness_init(&h);
+  feed(&h, "<ConnectionStatus><Channel>13</Channel><LinkStrength>0x64</LinkStrength></ConnectionStatus>");
+
+  CHECK(h.count == 1);
+  CHECK(h.metrics[0].connection_status.channel == 13);
+  CHECK(h.metrics[0].connection_status.link_strength == 100);
+
+  // A hex-looking channel is malformed.
+  expect_dropped("<ConnectionStatus><Channel>0x0d</Channel></ConnectionStatus>");
+}
+
 static void test_sample_file(const char *path) {
   static Harness h;
   char buffer[64];
@@ -236,6 +250,7 @@ int main(int argc, char **argv) {
   test_price_cluster_timestamp();
   test_invalid_values_drop_metric();
   test_max_values_accepted();
+  test_channel_is_decimal();
   test_sample_file(argv[1]);
 
   if (failures) {
