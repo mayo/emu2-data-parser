@@ -11,9 +11,6 @@ typedef enum {
   XML_STATE_EndOfTag,
 
   XML_STATE_ParseData,
-
-  XML_STATE_ParseError,
-  XML_STATE_EndOfData
 } XmlParserState;
 
 typedef void (*tag_handler)(char *tag, int is_terminating, void *userdata);

@@ -86,7 +86,6 @@ typedef struct {
 typedef enum {
   EMU2_STATE_Idle,
   EMU2_STATE_CollectingRootData,
-  EMU2_STATE_ParseError,
 } Emu2ParserState;
 
 typedef void (*metric_handler)(Emu2Metric metric, void *userdata);
@@ -106,8 +105,6 @@ typedef struct {
 
   void *handler_userdata;
 } Emu2Parser;
-
-int emu2_is_root_tag(Emu2Tag tag);
 
 void emu2_parser_init(Emu2Parser *emu2_parser, metric_handler handle_metric_cb, error_handler handle_error_cb, void *handler_userdata);
 

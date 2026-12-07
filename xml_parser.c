@@ -56,8 +56,6 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
     switch (xml_parser->state) {
       case XML_STATE_Initialized:
       case XML_STATE_FindStartOfTag:
-      case XML_STATE_ParseError:
-      case XML_STATE_EndOfData:
         if (c == '<') {
           xml_parser_to_ParseTag(xml_parser);
         } else {
