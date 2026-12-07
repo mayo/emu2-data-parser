@@ -84,6 +84,16 @@ void emu2_parser_reset(Emu2Parser *emu2_parser) {
 
 void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminating) {
   Emu2Tag tag_id = murmur3_32(tag, strlen(tag), 42);
+
+  // Tag IDs are hashes, so an unknown (e.g. corrupted) tag name can hash to
+  // the ID of a known tag. If the name doesn't match, ignore the tag rather
+  // than store its value in the known tag's field.
+  const char *known_name = emu2_tag_name(tag_id);
+  if (known_name != NULL && strcmp(known_name, tag) != 0) {
+    EMU2_LOG("Tag '%s' has the same ID as '%s', ignoring it", tag, known_name);
+    tag_id = EMU2_TAG_None;
+  }
+
   int is_root = is_root_tag(tag_id);
 
 /*
@@ -168,7 +178,9 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, char *tag, int is_terminat
     }
   }
 
-  //Known non-root tag
+  // Non-root tag. Unknown tags go through here too: their data is ignored,
+  // but they must still open and close in pairs, which catches most
+  // corrupted tag names. Ignored tags (EMU2_TAG_None) are skipped entirely.
   if (!is_root && tag_id != EMU2_TAG_None && emu2_parser->state == EMU2_STATE_CollectingRootData) {
     //Opening tag. If there is a tag in progress, reset
     if (!is_terminating) {

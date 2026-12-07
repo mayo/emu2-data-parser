@@ -7,6 +7,7 @@
 #ifndef EMU2_TAGS
 #define EMU2_TAGS
 
+#include <stddef.h>
 #include <stdint.h>
 
 typedef uint32_t Emu2Tag;
@@ -48,5 +49,49 @@ typedef uint32_t Emu2Tag;
 #define EMU2_TAG_TimeStamp UINT32_C(0x20e9cd8c)
 #define EMU2_TAG_TrailingDigits UINT32_C(0x9c965020)
 #define EMU2_TAG_UTCTime UINT32_C(0x1e5f4927)
+
+// Returns the name of a known tag ID, or NULL if the ID isn't one. Because IDs
+// are hashes, an unknown tag name can hash to a known ID; compare the name to
+// rule that out.
+static inline const char *emu2_tag_name(Emu2Tag tag) {
+    switch (tag) {
+        case EMU2_TAG_BlockPriceDetail: return "BlockPriceDetail";
+        case EMU2_TAG_Channel: return "Channel";
+        case EMU2_TAG_ConnectionStatus: return "ConnectionStatus";
+        case EMU2_TAG_Currency: return "Currency";
+        case EMU2_TAG_CurrentSummationDelivered: return "CurrentSummationDelivered";
+        case EMU2_TAG_Demand: return "Demand";
+        case EMU2_TAG_Description: return "Description";
+        case EMU2_TAG_DeviceInfo: return "DeviceInfo";
+        case EMU2_TAG_DeviceMacId: return "DeviceMacId";
+        case EMU2_TAG_DigitsLeft: return "DigitsLeft";
+        case EMU2_TAG_DigitsRight: return "DigitsRight";
+        case EMU2_TAG_Divisor: return "Divisor";
+        case EMU2_TAG_Duration: return "Duration";
+        case EMU2_TAG_ExtPanId: return "ExtPanId";
+        case EMU2_TAG_InstantaneousDemand: return "InstantaneousDemand";
+        case EMU2_TAG_LinkStrength: return "LinkStrength";
+        case EMU2_TAG_LocalTime: return "LocalTime";
+        case EMU2_TAG_MeterMacId: return "MeterMacId";
+        case EMU2_TAG_Multiplier: return "Multiplier";
+        case EMU2_TAG_NetworkInfo: return "NetworkInfo";
+        case EMU2_TAG_Price: return "Price";
+        case EMU2_TAG_PriceCluster: return "PriceCluster";
+        case EMU2_TAG_RateLabel: return "RateLabel";
+        case EMU2_TAG_ScheduleInfo: return "ScheduleInfo";
+        case EMU2_TAG_ShortAddr: return "ShortAddr";
+        case EMU2_TAG_StartTime: return "StartTime";
+        case EMU2_TAG_Status: return "Status";
+        case EMU2_TAG_SummationDelivered: return "SummationDelivered";
+        case EMU2_TAG_SummationReceived: return "SummationReceived";
+        case EMU2_TAG_SuppressLeadingZero: return "SuppressLeadingZero";
+        case EMU2_TAG_Tier: return "Tier";
+        case EMU2_TAG_TimeCluster: return "TimeCluster";
+        case EMU2_TAG_TimeStamp: return "TimeStamp";
+        case EMU2_TAG_TrailingDigits: return "TrailingDigits";
+        case EMU2_TAG_UTCTime: return "UTCTime";
+        default: return NULL;
+    }
+}
 
 #endif

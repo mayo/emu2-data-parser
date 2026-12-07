@@ -294,6 +294,37 @@ static void test_murmur3(void) {
   }
 }
 
+// Tags not in emu2_tags.txt are skipped, as long as they open and close
+// properly.
+static void test_unknown_tag_ignored(void) {
+  static Harness h;
+  harness_init(&h);
+  feed(&h,
+    "<InstantaneousDemand>"
+    "<FWVersion>0x99</FWVersion>"
+    "<Demand>0x10</Demand>"
+    "</InstantaneousDemand>");
+
+  CHECK(has_one_demand(&h));
+}
+
+// "abtxkalh" isn't a known tag, but its murmur3 hash (seed 42) equals the ID
+// of DigitsRight (found by brute force). It must not be taken for DigitsRight.
+static void test_hash_collision_ignored(void) {
+  static Harness h;
+  harness_init(&h);
+  feed(&h,
+    "<InstantaneousDemand>"
+    "<DigitsRight>0x3</DigitsRight>"
+    "<Demand>0x10</Demand>"
+    "<abtxkalh>0x7</abtxkalh>"
+    "</InstantaneousDemand>");
+
+  CHECK(murmur3_32("abtxkalh", 8, 42) == EMU2_TAG_DigitsRight);
+  CHECK(has_one_demand(&h));
+  CHECK(h.metrics[0].instantaneous_demand.digits_right == 3);
+}
+
 static void test_sample_file(const char *path) {
   static Harness h;
   char buffer[64];
@@ -335,6 +366,8 @@ int main(int argc, char **argv) {
   test_channel_is_decimal();
   test_unterminated_root_does_not_leak();
   test_murmur3();
+  test_unknown_tag_ignored();
+  test_hash_collision_ignored();
   test_sample_file(argv[1]);
 
   if (failures) {
