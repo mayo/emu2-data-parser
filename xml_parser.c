@@ -41,44 +41,12 @@ static void xml_parser_error(XmlParser *xml_parser) {
 
 void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
   for (const char *end = buffer + len; buffer < end; buffer++) {
-    int c = (int)*buffer;
+    unsigned char c = (unsigned char)*buffer;
 
-    //End of data
-    if (c == -1) {
-      switch (xml_parser->state) {
-        // case XML_STATE_ParseNumber:
-        // case XML_STATE_CheckEndOfString:
-        //     printCurrentToken();
-        //     parserState = XML_STATE_EndOfData;
-        //     break;
-
-        case XML_STATE_Initialized:
-        case XML_STATE_FindStartOfTag:
-        case XML_STATE_EndOfTag:
-          break;
-
-        case XML_STATE_ParseData:
-        case XML_STATE_ParseTag:
-            // Data ends in the middle of token parsing? No way!
-            fprintf(stderr, "Data ended abruptly!\n");
-            xml_parser->state = XML_STATE_ParseError;
-            break;
-
-        // case XML_STATE_FindStartOfData:
-        // case XML_STATE_FindStartOfToken:
-        // case XML_STATE_FindDelimiter:
-        //     // This is okay, data stream may end while in these states
-        //     parserState = XML_STATE_EndOfData;
-        //     break;
-
-        case XML_STATE_ParseError:
-        case XML_STATE_EndOfData:
-            break;
-      }
-    }
-
-    // Ignore control characters
-    if (iscntrl(c) == 1) {
+    // Ignore control characters. The EMU-2 output contains CR/LF, sometimes in
+    // the middle of a tag name. Note iscntrl() returns any nonzero value for
+    // true (newlib returns 0x20), so don't compare against 1.
+    if (iscntrl(c)) {
       continue;
     }
 
@@ -129,7 +97,7 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
         }
 
         //Ignore whitespace
-        if (c == ' ' || c == '\n') {
+        if (c == ' ') {
           break;
         }
 
