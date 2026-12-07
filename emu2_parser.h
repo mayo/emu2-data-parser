@@ -89,7 +89,8 @@ typedef enum {
 } Emu2ParserState;
 
 // Callbacks may be NULL.
-typedef void (*Emu2MetricHandler)(Emu2Metric metric, void *userdata);
+// The metric pointer is only valid during the call; copy the struct to keep it.
+typedef void (*Emu2MetricHandler)(const Emu2Metric *metric, void *userdata);
 
 // Called when a metric is dropped because a field failed to parse.
 typedef void (*Emu2ErrorHandler)(void *userdata);

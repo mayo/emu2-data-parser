@@ -157,7 +157,7 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, const char *tag, int is_te
         emu2_parser->error_handler_cb(emu2_parser->handler_userdata);
       }
     } else if (emu2_parser->metric_handler_cb != NULL) {
-      emu2_parser->metric_handler_cb(emu2_parser->metric, emu2_parser->handler_userdata);
+      emu2_parser->metric_handler_cb(&emu2_parser->metric, emu2_parser->handler_userdata);
     }
     parser_to_Idle(emu2_parser);
     return;

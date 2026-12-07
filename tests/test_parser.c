@@ -51,11 +51,11 @@ static void on_emu2_error(void *userdata) {
   ((Harness *)userdata)->emu2_errors++;
 }
 
-static void on_metric(Emu2Metric metric, void *userdata) {
+static void on_metric(const Emu2Metric *metric, void *userdata) {
   Harness *h = (Harness *)userdata;
 
   if (h->count < MAX_METRICS) {
-    h->metrics[h->count] = metric;
+    h->metrics[h->count] = *metric;
   }
   h->count++;
 }
