@@ -333,6 +333,38 @@ static int fill_uint16_field(Emu2Tag current_tag, Emu2Tag field_tag, uint16_t *f
   return 1;
 }
 
+// A signed 24-bit value (Zigbee Smart Energy's InstantaneousDemand), in
+// either of two hex encodings:
+//   - 24-bit two's complement, 0x000000-0xFFFFFF: 0xFFFE0C is -500. Positive
+//     values come this way (e.g. 0x000416).
+//   - 32-bit two's complement, 0xFF800000-0xFFFFFFFF: 0xFFFFFE0C is -500.
+//     The EMU-2's format for negative values isn't documented. aioraven
+//     (used by Home Assistant's EMU-2 integration) sign-extends from 32 bits
+//     to fix huge readings while exporting, which suggests devices send this.
+// Each accepted value has only one reading in the signed 24-bit range.
+// Anything else is invalid.
+static int fill_int24_field(Emu2Tag current_tag, Emu2Tag field_tag, int32_t *field, const char *data) {
+
+  if (current_tag != field_tag) {
+    return 1;
+  }
+
+  unsigned long long value;
+  if (!parse_uint(data, 16, 0xFFFFFFFF, &value)) {
+    return 0;
+  }
+
+  if (value <= 0xFFFFFF) {
+    *field = value & 0x800000 ? (int32_t)value - 0x1000000 : (int32_t)value;
+  } else if (value >= 0xFF800000) {
+    *field = (int32_t)((long long)value - 0x100000000LL);
+  } else {
+    EMU2_LOG("Demand out of range: '%s'", data);
+    return 0;
+  }
+  return 1;
+}
+
 static int fill_uint32_field(Emu2Tag current_tag, Emu2Tag field_tag, uint32_t *field, const char *data) {
 
   if (current_tag != field_tag) {
@@ -445,7 +477,7 @@ void emu2_parser_process_data(Emu2Parser *emu2_parser, const char *data) {
     case EMU2_TAG_InstantaneousDemand:
       ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_DigitsLeft, &(emu2_parser->metric.instantaneous_demand.digits_left), data);
       ok &= fill_uint8_field(emu2_parser->current_tag, EMU2_TAG_DigitsRight, &(emu2_parser->metric.instantaneous_demand.digits_right), data);
-      ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Demand, &(emu2_parser->metric.instantaneous_demand.demand), data);
+      ok &= fill_int24_field(emu2_parser->current_tag, EMU2_TAG_Demand, &(emu2_parser->metric.instantaneous_demand.demand), data);
       ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Multiplier, &(emu2_parser->metric.instantaneous_demand.multiplier), data);
       ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_Divisor, &(emu2_parser->metric.instantaneous_demand.divisor), data);
       ok &= fill_uint32_field(emu2_parser->current_tag, EMU2_TAG_TimeStamp, &(emu2_parser->metric.instantaneous_demand.timestamp), data);

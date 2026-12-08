@@ -23,7 +23,9 @@ typedef struct {
   //TODO: device_mac_id, meter_mac_id
   uint8_t digits_left;
   uint8_t digits_right;
-  uint32_t demand;
+  // Signed: negative while power flows to the grid (e.g. from solar). Zigbee
+  // Smart Energy defines InstantaneousDemand as a signed 24-bit integer.
+  int32_t demand;
   uint32_t multiplier;
   uint32_t divisor;
   uint32_t timestamp;

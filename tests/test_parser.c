@@ -198,7 +198,10 @@ static void test_invalid_values_drop_metric(void) {
   expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<Demand>-1</Demand></InstantaneousDemand>");
   // Too big for the uint8_t field
   expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<DigitsRight>0x100</DigitsRight></InstantaneousDemand>");
-  // Too big for the uint32_t field
+  // Outside the signed 24-bit range in either encoding (see
+  // test_demand_is_signed)
+  expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<Demand>0x1000000</Demand></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<Demand>0xFF7FFFFF</Demand></InstantaneousDemand>");
   expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<Demand>0x100000000</Demand></InstantaneousDemand>");
   // Booleans must be exactly Y or N
   expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<SuppressLeadingZero>X</SuppressLeadingZero></InstantaneousDemand>");
@@ -265,6 +268,35 @@ static void test_missing_fields_drop_metric(void) {
     CHECK(h.count == 4);
     CHECK(h.emu2_errors == 0);
   }
+}
+
+static int32_t parse_demand(const char *value) {
+  static Harness h;
+  static char input[256];
+  harness_init(&h);
+  snprintf(input, sizeof(input), "<InstantaneousDemand>" DEMAND_SCALE "<Demand>%s</Demand></InstantaneousDemand>", value);
+  feed(&h, input);
+
+  CHECK(h.count == 1);
+  return h.metrics[0].instantaneous_demand.demand;
+}
+
+// Demand is a signed 24-bit value, negative while exporting, sent as 24-bit
+// or 32-bit two's complement.
+static void test_demand_is_signed(void) {
+  CHECK(parse_demand("0x000416") == 1046);
+  CHECK(parse_demand("0x7FFFFF") == 8388607);
+
+  // 24-bit
+  CHECK(parse_demand("0x800000") == -8388608);
+  CHECK(parse_demand("0xFFFE0C") == -500);
+  CHECK(parse_demand("0xFFFFFF") == -1);
+
+  // 32-bit
+  CHECK(parse_demand("0xFF800000") == -8388608);
+  CHECK(parse_demand("0xFFFFFE0C") == -500);
+  CHECK(parse_demand("0xFFFFFFFF") == -1);
+  CHECK(parse_demand("0xFFFFFFF0") == -16);  // aioraven's test value
 }
 
 // Channel is sent as plain decimal (Zigbee channels 11-26), not hex.
@@ -568,6 +600,7 @@ int main(int argc, char **argv) {
   test_price_cluster_timestamp();
   test_invalid_values_drop_metric();
   test_missing_fields_drop_metric();
+  test_demand_is_signed();
   test_bool_values();
   test_max_values_accepted();
   test_channel_is_decimal();

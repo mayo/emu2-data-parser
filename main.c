@@ -33,7 +33,7 @@ static void handle_metric(const Emu2Metric *metric, void *userdata) {
     printf("Metric:\n  meter_mac_id = 0x%016" PRIx64 "\n  device_mac_id = 0x%016" PRIx64 "\n  type = 0x%08" PRIx32 "\n", metric->meter_mac_id,  metric->device_mac_id, metric->tag);
      switch (metric->tag) {
       case EMU2_METRIC_InstantaneousDemand:
-        printf("InstantaneousDemand:\n  demand = %" PRIu32 "\n  multiplier = %" PRIu32 "\n  divisor = %" PRIu32 "\n  digits_left = %u\n  digits_right = %u\n  suppress_leading_zero = %d\n",
+        printf("InstantaneousDemand:\n  demand = %" PRId32 "\n  multiplier = %" PRIu32 "\n  divisor = %" PRIu32 "\n  digits_left = %u\n  digits_right = %u\n  suppress_leading_zero = %d\n",
           metric->instantaneous_demand.demand,
           metric->instantaneous_demand.multiplier,
           metric->instantaneous_demand.divisor,
