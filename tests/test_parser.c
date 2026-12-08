@@ -335,6 +335,71 @@ static void test_hash_collision_ignored(void) {
   CHECK(h.metrics[0].instantaneous_demand.digits_right == 3);
 }
 
+// Records XML events as text: <tag> and </tag> for tags, [data] for data and
+// ! for errors.
+typedef struct {
+  XmlParser xml;
+  char log[256];
+} XmlRecorder;
+
+static void rec_append(XmlRecorder *r, const char *a, const char *b, const char *c) {
+  size_t len = strlen(r->log);
+  snprintf(r->log + len, sizeof(r->log) - len, "%s%s%s", a, b, c);
+}
+
+static void rec_tag(const char *tag, int is_terminating, void *userdata) {
+  rec_append((XmlRecorder *)userdata, is_terminating ? "</" : "<", tag, ">");
+}
+
+static void rec_data(const char *data, void *userdata) {
+  rec_append((XmlRecorder *)userdata, "[", data, "]");
+}
+
+static void rec_error(void *userdata) {
+  rec_append((XmlRecorder *)userdata, "!", "", "");
+}
+
+// Feeds input one byte at a time and compares the recorded events.
+static void expect_xml(const char *input, const char *expected) {
+  static XmlRecorder r;
+
+  memset(&r, 0, sizeof(r));
+  xml_parser_init(&r.xml, rec_tag, rec_data, rec_error, &r);
+  for (const char *p = input; *p != '\0'; p++) {
+    xml_parser_process(&r.xml, p, 1);
+  }
+
+  if (strcmp(r.log, expected) != 0) {
+    fprintf(stderr, "  input:    %s\n  expected: %s\n  got:      %s\n", input, expected, r.log);
+  }
+  CHECK(strcmp(r.log, expected) == 0);
+}
+
+static void test_slash_in_tags(void) {
+  expect_xml("<a>1</a>", "<a>[1]</a>");
+  expect_xml("<a/>", "<a></a>");
+  expect_xml("<a/><b>2</b>", "<a></a><b>[2]</b>");
+
+  // A '/' anywhere else is corruption, e.g. from bytes lost on the serial
+  // line. It used to make the tag a closing tag.
+  expect_xml("<a/b><c>", "!<c>");
+  expect_xml("<Digi7810ab0ac9311/DigitsRight><c>", "!<c>");
+  expect_xml("</a/><c>", "!<c>");
+  expect_xml("<//a><c>", "!<c>");
+
+  // Empty tag names.
+  expect_xml("<><c>", "!<c>");
+  expect_xml("</><c>", "!<c>");
+
+  // An unknown self-closing tag inside a metric doesn't disturb it.
+  {
+    static Harness h;
+    harness_init(&h);
+    feed(&h, "<InstantaneousDemand><Foo/><Demand>0x10</Demand></InstantaneousDemand>");
+    CHECK(has_one_demand(&h));
+  }
+}
+
 // Every callback may be NULL; the parsers must still run through real data.
 static void test_null_callbacks(const char *path) {
   static XmlParser xml;
@@ -439,6 +504,7 @@ int main(int argc, char **argv) {
   test_murmur3();
   test_unknown_tag_ignored();
   test_hash_collision_ignored();
+  test_slash_in_tags();
   test_null_callbacks(argv[1]);
   test_connection_status();
   test_sample_file(argv[1]);

@@ -14,6 +14,9 @@ typedef enum {
 } XmlParserState;
 
 // Callbacks may be NULL.
+//
+// A self-closing tag (<Tag/>) is reported as an opening tag followed by a
+// closing one.
 typedef void (*XmlTagHandler)(const char *tag, int is_terminating, void *userdata);
 
 typedef void (*XmlDataHandler)(const char *data, void *userdata);
@@ -27,6 +30,8 @@ typedef struct {
   char current_token[4096];
   size_t current_token_len;
   int is_terminating_tag;
+  // A '/' followed the tag name, as in <Tag/>; only '>' may come next.
+  int is_self_closing_tag;
   XmlParserState state;
 
   XmlTagHandler tag_handler_cb;

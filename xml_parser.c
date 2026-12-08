@@ -5,6 +5,7 @@ void xml_parser_init(XmlParser *xml_parser, XmlTagHandler handle_tag_cb, XmlData
   xml_parser->state = XML_STATE_Initialized;
   xml_parser->current_token_len = 0;
   xml_parser->is_terminating_tag = 0;
+  xml_parser->is_self_closing_tag = 0;
   xml_parser->tag_handler_cb = handle_tag_cb;
   xml_parser->data_handler_cb = handle_data_cb;
   xml_parser->error_handler_cb = handle_error_cb;
@@ -24,6 +25,13 @@ static int add_to_token(XmlParser *xml_parser, char c) {
 static void reset_token(XmlParser *xml_parser) {
   xml_parser->current_token_len = 0;
   xml_parser->is_terminating_tag = 0;
+  xml_parser->is_self_closing_tag = 0;
+}
+
+static void emit_tag(XmlParser *xml_parser, int is_terminating) {
+  if (xml_parser->tag_handler_cb != NULL) {
+    xml_parser->tag_handler_cb(xml_parser->current_token, is_terminating, xml_parser->handler_userdata);
+  }
 }
 
 static void xml_parser_to_ParseTag(XmlParser *xml_parser) {
@@ -71,21 +79,44 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
           break;
         }
 
-        if (c == '/') {
-          xml_parser->is_terminating_tag = 1;
+        if (c == '>') {
+          // An empty name (<> or </>), or both kinds of '/' (</Tag/>).
+          if (xml_parser->current_token_len == 0 ||
+              (xml_parser->is_terminating_tag && xml_parser->is_self_closing_tag)) {
+            xml_parser_error(xml_parser);
+            break;
+          }
+
+          xml_parser->current_token[xml_parser->current_token_len] = '\0';
+          if (xml_parser->is_self_closing_tag) {
+            emit_tag(xml_parser, 0);
+            emit_tag(xml_parser, 1);
+          } else {
+            emit_tag(xml_parser, xml_parser->is_terminating_tag);
+          }
+
+          xml_parser->state = XML_STATE_EndOfTag;
+          reset_token(xml_parser);
           break;
         }
 
-        if (c == '>') {
-          xml_parser->state = XML_STATE_EndOfTag;
+        if (xml_parser->is_self_closing_tag) {
+          // Something other than '>' after the '/' of <Tag/>.
+          xml_parser_error(xml_parser);
+          break;
+        }
 
-          //TODO: need to handle empty tag - should not trigger callback
-
-          xml_parser->current_token[xml_parser->current_token_len] = '\0';
-          if (xml_parser->tag_handler_cb != NULL) {
-            xml_parser->tag_handler_cb(xml_parser->current_token, xml_parser->is_terminating_tag, xml_parser->handler_userdata);
+        if (c == '/') {
+          if (xml_parser->current_token_len == 0 && !xml_parser->is_terminating_tag) {
+            // </Tag>
+            xml_parser->is_terminating_tag = 1;
+          } else if (xml_parser->current_token_len > 0) {
+            // <Tag/>, if '>' comes next
+            xml_parser->is_self_closing_tag = 1;
+          } else {
+            // <//
+            xml_parser_error(xml_parser);
           }
-          reset_token(xml_parser);
           break;
         }
 
