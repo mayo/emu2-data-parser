@@ -1,4 +1,5 @@
 #include <ctype.h>
+#include <string.h>
 #include "xml_parser.h"
 
 void xml_parser_init(XmlParser *xml_parser, XmlTagHandler handle_tag_cb, XmlDataHandler handle_data_cb, XmlErrorHandler handle_error_cb, void *handler_userdata) {
@@ -26,6 +27,15 @@ static void reset_token(XmlParser *xml_parser) {
   xml_parser->current_token_len = 0;
   xml_parser->is_terminating_tag = 0;
   xml_parser->is_self_closing_tag = 0;
+}
+
+// Drops trailing spaces from the token and terminates it.
+static void finish_token(XmlParser *xml_parser) {
+  while (xml_parser->current_token_len > 0 &&
+         xml_parser->current_token[xml_parser->current_token_len - 1] == ' ') {
+    xml_parser->current_token_len--;
+  }
+  xml_parser->current_token[xml_parser->current_token_len] = '\0';
 }
 
 static void emit_tag(XmlParser *xml_parser, int is_terminating) {
@@ -80,14 +90,19 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
         }
 
         if (c == '>') {
-          // An empty name (<> or </>), or both kinds of '/' (</Tag/>).
+          // XML allows spaces after the name (<Tag >, </Tag >, <Tag />).
+          finish_token(xml_parser);
+
+          // An empty name (<> or </>), both kinds of '/' (</Tag/>), or a space
+          // inside the name. The EMU-2 sends no attributes, so <Tag attr="x">
+          // is malformed too.
           if (xml_parser->current_token_len == 0 ||
-              (xml_parser->is_terminating_tag && xml_parser->is_self_closing_tag)) {
+              (xml_parser->is_terminating_tag && xml_parser->is_self_closing_tag) ||
+              strchr(xml_parser->current_token, ' ') != NULL) {
             xml_parser_error(xml_parser);
             break;
           }
 
-          xml_parser->current_token[xml_parser->current_token_len] = '\0';
           if (xml_parser->is_self_closing_tag) {
             emit_tag(xml_parser, 0);
             emit_tag(xml_parser, 1);
@@ -146,7 +161,9 @@ void xml_parser_process(XmlParser *xml_parser, const char *buffer, size_t len) {
 
       case XML_STATE_ParseData:
         if (c == '<') {
-          xml_parser->current_token[xml_parser->current_token_len] = '\0';
+          // Leading spaces were skipped in XML_STATE_EndOfTag; drop trailing
+          // ones too, so "0x10 " parses as a number.
+          finish_token(xml_parser);
           if (xml_parser->data_handler_cb != NULL) {
             xml_parser->data_handler_cb(xml_parser->current_token, xml_parser->handler_userdata);
           }

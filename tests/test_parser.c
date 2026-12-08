@@ -400,6 +400,33 @@ static void test_slash_in_tags(void) {
   }
 }
 
+static void test_whitespace(void) {
+  // Spaces around data are dropped; spaces inside it are kept.
+  expect_xml("<a> 1 </a>", "<a>[1]</a>");
+  expect_xml("<a>Block 1  </a>", "<a>[Block 1]</a>");
+  expect_xml("<a>   </a>", "<a></a>");
+
+  // Spaces after the tag name are allowed.
+  expect_xml("<a ></a >", "<a></a>");
+  expect_xml("<a />", "<a></a>");
+
+  // Spaces before or inside the name aren't, and neither are attributes.
+  expect_xml("< a><c>", "!<c>");
+  expect_xml("</ a><c>", "!<c>");
+  expect_xml("<a b><c>", "!<c>");
+  expect_xml("<a x=\"1\"><c>", "!<c>");
+  expect_xml("< ><c>", "!<c>");
+
+  // A trailing space in a value used to fail the number parse and drop the
+  // metric.
+  {
+    static Harness h;
+    harness_init(&h);
+    feed(&h, "<InstantaneousDemand> <Demand> 0x10 </Demand > </InstantaneousDemand>");
+    CHECK(has_one_demand(&h));
+  }
+}
+
 // Every callback may be NULL; the parsers must still run through real data.
 static void test_null_callbacks(const char *path) {
   static XmlParser xml;
@@ -505,6 +532,7 @@ int main(int argc, char **argv) {
   test_unknown_tag_ignored();
   test_hash_collision_ignored();
   test_slash_in_tags();
+  test_whitespace();
   test_null_callbacks(argv[1]);
   test_connection_status();
   test_sample_file(argv[1]);
