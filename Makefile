@@ -1,7 +1,12 @@
 CFLAGS = -Wall
+# Write a .d file next to each object listing the headers it includes, so
+# editing a header rebuilds what uses it. -MP keeps a deleted header from
+# breaking the build.
+DEPFLAGS = -MMD -MP
 
 SRCS = emu2_parser.c murmur3.c xml_parser.c
 OBJS := ${SRCS:.c=.o}
+DEPS := $(OBJS:.o=.d) main.d
 
 PYENV = pyenv
 PYENV_PYTHON = $(PYENV)/bin/python
@@ -12,12 +17,17 @@ all: parse
 # The sample program prints the library's diagnostics to stderr (see
 # emu2_log.h); by default the library is silent.
 parse: CPPFLAGS += -DEMU2_LOG_STDERR
-parse: main.c $(OBJS)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $^ 
+parse: main.o $(OBJS)
+	$(CC) $(LDFLAGS) -o $@ $^
 
-$(OBJS): %.o: %.c
+%.o: %.c
+	$(CC) $(CPPFLAGS) $(DEPFLAGS) $(CFLAGS) -c -o $@ $<
 
-emu2_parser.o: emu2_parser.c emu2_tags.h emu2_log.h
+# emu2_tags.h is generated, so it must be listed here: before the first build
+# there's no .d file to say these objects need it.
+main.o emu2_parser.o: emu2_tags.h
+
+-include $(DEPS)
 
 # Ideally the there would be no submake invocation, but this seems to be the
 # simplest way to trigger the dependency when it's actually needed. Including
@@ -53,7 +63,7 @@ test: $(TEST_BIN)
 .PHONY: test
 
 clean:
-	rm -f *.o parse $(TEST_BIN)
+	rm -f *.o *.d parse $(TEST_BIN)
 	rm -rf $(PYENV)
 
 .PHONY: clean
