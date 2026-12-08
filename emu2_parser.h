@@ -109,7 +109,8 @@ typedef enum {
 // The metric pointer is only valid during the call; copy the struct to keep it.
 typedef void (*Emu2MetricHandler)(const Emu2Metric *metric, void *userdata);
 
-// Called when a metric is dropped because a field failed to parse.
+// Called when a metric is dropped because a field failed to parse or a
+// required field is missing.
 typedef void (*Emu2ErrorHandler)(void *userdata);
 
 typedef struct {
@@ -119,6 +120,9 @@ typedef struct {
   // Set when a field of the metric being collected fails to parse; the metric
   // is then dropped instead of reported.
   int metric_invalid;
+  // One bit per entry of the metric's required fields (see emu2_parser.c),
+  // set when that field's data arrives. A metric missing any is dropped.
+  uint32_t required_fields_seen;
 
   Emu2MetricHandler metric_handler_cb;
   Emu2ErrorHandler error_handler_cb;

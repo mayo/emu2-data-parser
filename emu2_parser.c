@@ -50,11 +50,80 @@ static int is_root_tag(Emu2Tag tag) {
   return 0;
 }
 
+// Fields a metric must contain to be reported: those its value can't be
+// interpreted without. Without these, e.g. an empty <InstantaneousDemand>
+// would be reported as a demand of 0. Other fields the RAVEn XML API Manual
+// (v1.27) lists as mandatory aren't required here, since the EMU-2 doesn't
+// follow that manual exactly.
+static const Emu2Tag REQUIRED_InstantaneousDemand[] = {
+  EMU2_TAG_Demand, EMU2_TAG_Multiplier, EMU2_TAG_Divisor,
+};
+static const Emu2Tag REQUIRED_CurrentSummationDelivered[] = {
+  EMU2_TAG_SummationDelivered, EMU2_TAG_SummationReceived, EMU2_TAG_Multiplier, EMU2_TAG_Divisor,
+};
+static const Emu2Tag REQUIRED_PriceCluster[] = {
+  EMU2_TAG_Price, EMU2_TAG_TrailingDigits,
+};
+static const Emu2Tag REQUIRED_ConnectionStatus[] = {
+  EMU2_TAG_Status, EMU2_TAG_LinkStrength,
+};
+
+#define COUNT_OF(a) (sizeof(a) / sizeof((a)[0]))
+
+static const Emu2Tag *required_fields(Emu2Tag root, size_t *count) {
+  switch (root) {
+    case EMU2_TAG_InstantaneousDemand:
+      *count = COUNT_OF(REQUIRED_InstantaneousDemand);
+      return REQUIRED_InstantaneousDemand;
+    case EMU2_TAG_CurrentSummationDelivered:
+      *count = COUNT_OF(REQUIRED_CurrentSummationDelivered);
+      return REQUIRED_CurrentSummationDelivered;
+    case EMU2_TAG_PriceCluster:
+      *count = COUNT_OF(REQUIRED_PriceCluster);
+      return REQUIRED_PriceCluster;
+    case EMU2_TAG_ConnectionStatus:
+      *count = COUNT_OF(REQUIRED_ConnectionStatus);
+      return REQUIRED_ConnectionStatus;
+  }
+
+  *count = 0;
+  return NULL;
+}
+
+// The bit for field in root's required fields, or 0 if it isn't one.
+static uint32_t required_field_bit(Emu2Tag root, Emu2Tag field) {
+  size_t count;
+  const Emu2Tag *fields = required_fields(root, &count);
+
+  for (size_t i = 0; i < count; i++) {
+    if (fields[i] == field) {
+      return UINT32_C(1) << i;
+    }
+  }
+  return 0;
+}
+
+// Logs the first missing required field and returns 0 if any is missing.
+static int has_required_fields(const Emu2Parser *emu2_parser) {
+  size_t count;
+  const Emu2Tag *fields = required_fields(emu2_parser->metric.tag, &count);
+  (void)fields;  // Only used by EMU2_LOG, which is a no-op by default.
+
+  for (size_t i = 0; i < count; i++) {
+    if (!(emu2_parser->required_fields_seen & (UINT32_C(1) << i))) {
+      EMU2_LOG("Dropping %s without %s", emu2_tag_name(emu2_parser->metric.tag), emu2_tag_name(fields[i]));
+      return 0;
+    }
+  }
+  return 1;
+}
+
 static void parser_to_Idle(Emu2Parser *emu2_parser) {
   emu2_parser->state = EMU2_STATE_Idle;
   emu2_parser->current_tag = EMU2_TAG_None;
   emu2_parser->metric = EmptyEmu2Metric;
   emu2_parser->metric_invalid = 0;
+  emu2_parser->required_fields_seen = 0;
 }
 
 static void parser_to_CollectingRootData(Emu2Parser *emu2_parser, Emu2Tag tag_id) {
@@ -66,6 +135,7 @@ static void parser_to_CollectingRootData(Emu2Parser *emu2_parser, Emu2Tag tag_id
   emu2_parser->metric = EmptyEmu2Metric;
   emu2_parser->metric.tag = tag_id;
   emu2_parser->metric_invalid = 0;
+  emu2_parser->required_fields_seen = 0;
 }
 
 void emu2_parser_init(Emu2Parser *emu2_parser, Emu2MetricHandler handle_metric_cb, Emu2ErrorHandler handle_error_cb, void *handler_userdata) {
@@ -73,6 +143,7 @@ void emu2_parser_init(Emu2Parser *emu2_parser, Emu2MetricHandler handle_metric_c
   emu2_parser->current_tag = EMU2_TAG_None;
   emu2_parser->metric = EmptyEmu2Metric;
   emu2_parser->metric_invalid = 0;
+  emu2_parser->required_fields_seen = 0;
   emu2_parser->metric_handler_cb = handle_metric_cb;
   emu2_parser->error_handler_cb = handle_error_cb;
   emu2_parser->handler_userdata = handler_userdata;
@@ -153,6 +224,10 @@ void emu2_parser_process_tag(Emu2Parser *emu2_parser, const char *tag, int is_te
     if (emu2_parser->metric_invalid) {
       // At least one field couldn't be parsed; don't report a half-wrong metric.
       EMU2_LOG("Dropping metric with invalid fields");
+      if (emu2_parser->error_handler_cb != NULL) {
+        emu2_parser->error_handler_cb(emu2_parser->handler_userdata);
+      }
+    } else if (!has_required_fields(emu2_parser)) {
       if (emu2_parser->error_handler_cb != NULL) {
         emu2_parser->error_handler_cb(emu2_parser->handler_userdata);
       }
@@ -415,4 +490,6 @@ void emu2_parser_process_data(Emu2Parser *emu2_parser, const char *data) {
   if (!ok) {
     emu2_parser->metric_invalid = 1;
   }
+
+  emu2_parser->required_fields_seen |= required_field_bit(emu2_parser->metric.tag, emu2_parser->current_tag);
 }

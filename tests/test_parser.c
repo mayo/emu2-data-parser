@@ -89,7 +89,16 @@ static void feed(Harness *h, const char *input) {
   }
 }
 
-static const char *DEMAND = "<InstantaneousDemand><Demand>0x10</Demand></InstantaneousDemand>";
+// The fields each metric must have to be reported (see emu2_parser.c). Tests
+// put them first; a field repeated later in the same metric overrides them.
+#define DEMAND_FIELDS "<Demand>0x10</Demand><Multiplier>0x1</Multiplier><Divisor>0x1</Divisor>"
+#define DEMAND_SCALE "<Multiplier>0x1</Multiplier><Divisor>0x1</Divisor>"
+#define SUMMATION_FIELDS "<SummationDelivered>0x1</SummationDelivered><SummationReceived>0x0</SummationReceived>" \
+  "<Multiplier>0x1</Multiplier><Divisor>0x1</Divisor>"
+#define PRICE_FIELDS "<Price>0x1</Price><TrailingDigits>0x2</TrailingDigits>"
+#define STATUS_FIELDS "<Status>Connected</Status><LinkStrength>0x64</LinkStrength>"
+
+static const char *DEMAND = "<InstantaneousDemand>" DEMAND_FIELDS "</InstantaneousDemand>";
 
 static int has_one_demand(Harness *h) {
   return h->count == 1 &&
@@ -131,7 +140,7 @@ static void test_recovers_after_overlong_tag(void) {
 static void test_crlf_inside_tag(void) {
   static Harness h;
   harness_init(&h);
-  feed(&h, "<InstantaneousDemand>\r\n  <Demand>0x10</De\r\nmand>\r\n</InstantaneousDemand>\r\n");
+  feed(&h, "<InstantaneousDemand>\r\n  <Demand>0x10</De\r\nmand>\r\n  " DEMAND_SCALE "\r\n</InstantaneousDemand>\r\n");
   CHECK(has_one_demand(&h));
 }
 
@@ -143,7 +152,7 @@ static void test_rate_label_truncated(void) {
 
   memset(label, 'L', 140);
   label[140] = '\0';
-  snprintf(input, sizeof(input), "<PriceCluster><RateLabel>%s</RateLabel></PriceCluster>", label);
+  snprintf(input, sizeof(input), "<PriceCluster>" PRICE_FIELDS "<RateLabel>%s</RateLabel></PriceCluster>", label);
   feed(&h, input);
 
   CHECK(h.count == 1);
@@ -155,7 +164,7 @@ static void test_price_cluster_timestamp(void) {
   static Harness h;
   harness_init(&h);
   feed(&h,
-    "<PriceCluster>"
+    "<PriceCluster>" PRICE_FIELDS
     "<StartTime>0x11111111</StartTime>"
     "<TimeStamp>0x22222222</TimeStamp>"
     "</PriceCluster>");
@@ -182,28 +191,28 @@ static void expect_dropped(const char *input) {
 
 static void test_invalid_values_drop_metric(void) {
   // Not a number
-  expect_dropped("<InstantaneousDemand><Demand>0xZZ</Demand></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<Demand>0xZZ</Demand></InstantaneousDemand>");
   // Trailing junk
-  expect_dropped("<InstantaneousDemand><Demand>0x10junk</Demand></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<Demand>0x10junk</Demand></InstantaneousDemand>");
   // Sign, which strtoull() would accept
-  expect_dropped("<InstantaneousDemand><Demand>-1</Demand></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<Demand>-1</Demand></InstantaneousDemand>");
   // Too big for the uint8_t field
-  expect_dropped("<InstantaneousDemand><DigitsRight>0x100</DigitsRight></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<DigitsRight>0x100</DigitsRight></InstantaneousDemand>");
   // Too big for the uint32_t field
-  expect_dropped("<InstantaneousDemand><Demand>0x100000000</Demand></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<Demand>0x100000000</Demand></InstantaneousDemand>");
   // Booleans must be exactly Y or N
-  expect_dropped("<InstantaneousDemand><SuppressLeadingZero>X</SuppressLeadingZero></InstantaneousDemand>");
-  expect_dropped("<InstantaneousDemand><SuppressLeadingZero>Yes</SuppressLeadingZero></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<SuppressLeadingZero>X</SuppressLeadingZero></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand>" DEMAND_FIELDS "<SuppressLeadingZero>Yes</SuppressLeadingZero></InstantaneousDemand>");
   // Too big for 64 bits
-  expect_dropped("<CurrentSummationDelivered><SummationDelivered>0x10000000000000000</SummationDelivered></CurrentSummationDelivered>");
+  expect_dropped("<CurrentSummationDelivered>" SUMMATION_FIELDS "<SummationDelivered>0x10000000000000000</SummationDelivered></CurrentSummationDelivered>");
 }
 
 static void test_bool_values(void) {
   static Harness h;
   harness_init(&h);
   feed(&h,
-    "<InstantaneousDemand><SuppressLeadingZero>Y</SuppressLeadingZero></InstantaneousDemand>"
-    "<CurrentSummationDelivered><SuppressLeadingZero>N</SuppressLeadingZero></CurrentSummationDelivered>");
+    "<InstantaneousDemand>" DEMAND_FIELDS "<SuppressLeadingZero>Y</SuppressLeadingZero></InstantaneousDemand>"
+    "<CurrentSummationDelivered>" SUMMATION_FIELDS "<SuppressLeadingZero>N</SuppressLeadingZero></CurrentSummationDelivered>");
 
   CHECK(h.count == 2);
   CHECK(h.metrics[0].instantaneous_demand.suppress_leading_zero == EMU2_BOOL_true);
@@ -214,7 +223,7 @@ static void test_max_values_accepted(void) {
   static Harness h;
   harness_init(&h);
   feed(&h,
-    "<CurrentSummationDelivered>"
+    "<CurrentSummationDelivered>" SUMMATION_FIELDS
     "<DigitsRight>0xff</DigitsRight>"
     "<Divisor>0xffffffff</Divisor>"
     "<SummationDelivered>0xffffffffffffffff</SummationDelivered>"
@@ -226,18 +235,50 @@ static void test_max_values_accepted(void) {
   CHECK(h.metrics[0].current_summation_delivered.summation_delivered == 0xffffffffffffffffULL);
 }
 
+// A metric missing a field its value depends on is dropped (and reported as
+// an error) instead of being reported with that field as 0.
+static void test_missing_fields_drop_metric(void) {
+  expect_dropped("<InstantaneousDemand></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand>" DEMAND_SCALE "</InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand><Demand>0x10</Demand><Multiplier>0x1</Multiplier></InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand><Demand>0x10</Demand><Divisor>0x1</Divisor></InstantaneousDemand>");
+  // An empty element is missing too.
+  expect_dropped("<InstantaneousDemand><Demand></Demand>" DEMAND_SCALE "</InstantaneousDemand>");
+  expect_dropped("<InstantaneousDemand><Demand/>" DEMAND_SCALE "</InstantaneousDemand>");
+  // A field from outside the metric's own list doesn't count.
+  expect_dropped("<InstantaneousDemand><Price>0x10</Price>" DEMAND_SCALE "</InstantaneousDemand>");
+
+  expect_dropped("<CurrentSummationDelivered><SummationDelivered>0x1</SummationDelivered>"
+    "<Multiplier>0x1</Multiplier><Divisor>0x1</Divisor></CurrentSummationDelivered>");
+  expect_dropped("<PriceCluster><Price>0x1</Price></PriceCluster>");
+  expect_dropped("<ConnectionStatus><Status>Connected</Status></ConnectionStatus>");
+
+  // Each metric type with exactly its required fields is reported.
+  {
+    static Harness h;
+    harness_init(&h);
+    feed(&h,
+      "<InstantaneousDemand>" DEMAND_FIELDS "</InstantaneousDemand>"
+      "<CurrentSummationDelivered>" SUMMATION_FIELDS "</CurrentSummationDelivered>"
+      "<PriceCluster>" PRICE_FIELDS "</PriceCluster>"
+      "<ConnectionStatus>" STATUS_FIELDS "</ConnectionStatus>");
+    CHECK(h.count == 4);
+    CHECK(h.emu2_errors == 0);
+  }
+}
+
 // Channel is sent as plain decimal (Zigbee channels 11-26), not hex.
 static void test_channel_is_decimal(void) {
   static Harness h;
   harness_init(&h);
-  feed(&h, "<ConnectionStatus><Channel>13</Channel><LinkStrength>0x64</LinkStrength></ConnectionStatus>");
+  feed(&h, "<ConnectionStatus><Status>Connected</Status><Channel>13</Channel><LinkStrength>0x64</LinkStrength></ConnectionStatus>");
 
   CHECK(h.count == 1);
   CHECK(h.metrics[0].connection_status.channel == 13);
   CHECK(h.metrics[0].connection_status.link_strength == 100);
 
   // A hex-looking channel is malformed.
-  expect_dropped("<ConnectionStatus><Channel>0x0d</Channel></ConnectionStatus>");
+  expect_dropped("<ConnectionStatus>" STATUS_FIELDS "<Channel>0x0d</Channel></ConnectionStatus>");
 }
 
 // When a root is never terminated, nothing from it may leak into the next one.
@@ -255,12 +296,13 @@ static void test_unterminated_root_does_not_leak(void) {
     "<StartTime>0x3333</StartTime>"
     "<InstantaneousDemand>"
     "<Demand>0x10</Demand>"
+    DEMAND_SCALE
     "</InstantaneousDemand>");
 
   CHECK(has_one_demand(&h));
   CHECK(h.metrics[0].meter_mac_id == 0);
-  CHECK(h.metrics[0].instantaneous_demand.multiplier == 0);
-  CHECK(h.metrics[0].instantaneous_demand.divisor == 0);
+  CHECK(h.metrics[0].instantaneous_demand.multiplier == 1);
+  CHECK(h.metrics[0].instantaneous_demand.divisor == 1);
   CHECK(h.metrics[0].instantaneous_demand.timestamp == 0);
 
   // Same root type opening again: must start a fresh metric, not merge.
@@ -271,11 +313,12 @@ static void test_unterminated_root_does_not_leak(void) {
     "<Multiplier>0x5</Multiplier>"
     "<InstantaneousDemand>"
     "<Demand>0x10</Demand>"
+    DEMAND_SCALE
     "</InstantaneousDemand>");
 
   CHECK(has_one_demand(&h));
   CHECK(h.metrics[0].meter_mac_id == 0);
-  CHECK(h.metrics[0].instantaneous_demand.multiplier == 0);
+  CHECK(h.metrics[0].instantaneous_demand.multiplier == 1);
 }
 
 // The C hash must match the values gen.py computed with Python's mmh3, and
@@ -312,7 +355,7 @@ static void test_unknown_tag_ignored(void) {
   feed(&h,
     "<InstantaneousDemand>"
     "<FWVersion>0x99</FWVersion>"
-    "<Demand>0x10</Demand>"
+    DEMAND_FIELDS
     "</InstantaneousDemand>");
 
   CHECK(has_one_demand(&h));
@@ -326,7 +369,7 @@ static void test_hash_collision_ignored(void) {
   feed(&h,
     "<InstantaneousDemand>"
     "<DigitsRight>0x3</DigitsRight>"
-    "<Demand>0x10</Demand>"
+    DEMAND_FIELDS
     "<abtxkalh>0x7</abtxkalh>"
     "</InstantaneousDemand>");
 
@@ -395,7 +438,7 @@ static void test_slash_in_tags(void) {
   {
     static Harness h;
     harness_init(&h);
-    feed(&h, "<InstantaneousDemand><Foo/><Demand>0x10</Demand></InstantaneousDemand>");
+    feed(&h, "<InstantaneousDemand><Foo/>" DEMAND_FIELDS "</InstantaneousDemand>");
     CHECK(has_one_demand(&h));
   }
 }
@@ -422,7 +465,7 @@ static void test_whitespace(void) {
   {
     static Harness h;
     harness_init(&h);
-    feed(&h, "<InstantaneousDemand> <Demand> 0x10 </Demand > </InstantaneousDemand>");
+    feed(&h, "<InstantaneousDemand> <Demand> 0x10 </Demand > " DEMAND_SCALE " </InstantaneousDemand>");
     CHECK(has_one_demand(&h));
   }
 }
@@ -456,7 +499,7 @@ static Emu2ConnectionStatus_status parse_status(const char *value) {
   static Harness h;
   static char input[256];
   harness_init(&h);
-  snprintf(input, sizeof(input), "<ConnectionStatus><Status>%s</Status></ConnectionStatus>", value);
+  snprintf(input, sizeof(input), "<ConnectionStatus><Status>%s</Status><LinkStrength>0x64</LinkStrength></ConnectionStatus>", value);
   feed(&h, input);
 
   CHECK(h.count == 1);
@@ -524,6 +567,7 @@ int main(int argc, char **argv) {
   test_rate_label_truncated();
   test_price_cluster_timestamp();
   test_invalid_values_drop_metric();
+  test_missing_fields_drop_metric();
   test_bool_values();
   test_max_values_accepted();
   test_channel_is_decimal();
