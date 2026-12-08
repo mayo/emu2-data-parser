@@ -28,10 +28,12 @@ static void handle_xml_error(void *userdata) {
 }
 
 static void handle_metric(const Emu2Metric *metric, void *userdata) {
-    printf("Metric:\n  meter_mac_id = %#16llx\n  device_mac_id = %#16llx\n  type = 0x%08" PRIx32 "\n", metric->meter_mac_id,  metric->device_mac_id, metric->tag);
+    (void)userdata;
+
+    printf("Metric:\n  meter_mac_id = 0x%016" PRIx64 "\n  device_mac_id = 0x%016" PRIx64 "\n  type = 0x%08" PRIx32 "\n", metric->meter_mac_id,  metric->device_mac_id, metric->tag);
      switch (metric->tag) {
       case EMU2_METRIC_InstantaneousDemand:
-        printf("InstantaneousDemand:\n  demand = %d\n  multiplier = %d\n  divisor = %d\n  digits_left = %d\n  digits_right = %d\n  suppress_leading_zero = %d\n",
+        printf("InstantaneousDemand:\n  demand = %" PRIu32 "\n  multiplier = %" PRIu32 "\n  divisor = %" PRIu32 "\n  digits_left = %u\n  digits_right = %u\n  suppress_leading_zero = %d\n",
           metric->instantaneous_demand.demand,
           metric->instantaneous_demand.multiplier,
           metric->instantaneous_demand.divisor,
@@ -41,7 +43,7 @@ static void handle_metric(const Emu2Metric *metric, void *userdata) {
         break;
 
       case EMU2_METRIC_CurrentSummationDelivered:
-        printf("CurrentSummationDelivered:\n  summation_delivered = %lld\n  summation_received = %lld\n  multiplier = %d\n  divisor = %d\n  digits_left = %d\n  digits_right = %d\n  suppress_leading_zero = %d\n",
+        printf("CurrentSummationDelivered:\n  summation_delivered = %" PRIu64 "\n  summation_received = %" PRIu64 "\n  multiplier = %" PRIu32 "\n  divisor = %" PRIu32 "\n  digits_left = %u\n  digits_right = %u\n  suppress_leading_zero = %d\n",
           metric->current_summation_delivered.summation_delivered,
           metric->current_summation_delivered.summation_received,
           metric->current_summation_delivered.multiplier,
@@ -52,7 +54,7 @@ static void handle_metric(const Emu2Metric *metric, void *userdata) {
         break;
 
       case EMU2_METRIC_PriceCluster:
-        printf("PriceCluster:\n  price = %d\n  trailing_digits = %d\n  currency = %d\n  tier = %d\n  start_time = %d\n  duration = %d\n  rate_label = %s\n",
+        printf("PriceCluster:\n  price = %" PRIu32 "\n  trailing_digits = %u\n  currency = %u\n  tier = %u\n  start_time = %" PRIu32 "\n  duration = %u\n  rate_label = %s\n",
           metric->price_cluster.price,
           metric->price_cluster.trailing_digits,
           metric->price_cluster.currency,
@@ -63,7 +65,7 @@ static void handle_metric(const Emu2Metric *metric, void *userdata) {
         break;
 
       case EMU2_METRIC_ConnectionStatus:
-        printf("ConnectionStatus:\n  status = %d\n  link_strength = %d\n  channel = %d\n  short_addr = %d\n  ext_pan_id = %lld\n",
+        printf("ConnectionStatus:\n  status = %d\n  link_strength = %u\n  channel = %u\n  short_addr = 0x%04x\n  ext_pan_id = 0x%016" PRIx64 "\n",
           metric->connection_status.status,
           metric->connection_status.link_strength,
           metric->connection_status.channel,
